@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +35,10 @@ class TaxonomyEntry:
     description: str
 
 
+_RUNTIME_INVARIANT_RE = re.compile(r"^[ \t]*(\d+)\.[ \t]+\S", re.MULTILINE)
+_RUNTIME_TITLE_RE = re.compile(r"^#{1,6}\s+\S.*$")
+
+
 def _load_json(path: Path, code: str) -> object:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -47,14 +52,28 @@ def _taxonomy_entries(document: object, path: Path) -> list[object]:
     if isinstance(document, list):
         return document
     if isinstance(document, dict):
-        for field in ("contracts", "taxonomy"):
-            entries = document.get(field)
+        containers = [field for field in ("contracts", "taxonomy") if field in document]
+        if len(containers) > 1:
+            names = ", ".join(containers)
+            raise ResolverError(
+                "TAXONOMY_AMBIGUOUS",
+                str(path),
+                f"taxonomy defines multiple entry containers: {names}",
+            )
+        if containers:
+            field = containers[0]
+            entries = document[field]
             if isinstance(entries, list):
                 return entries
+            raise ResolverError(
+                "TAXONOMY_INVALID",
+                str(path),
+                f"taxonomy entry container {field!r} must be an array",
+            )
     raise ResolverError(
         "TAXONOMY_INVALID",
         str(path),
-        "top-level JSON must be an array or an object containing a contracts array",
+        "top-level JSON must be an array or an object containing one contracts or taxonomy array",
     )
 
 
@@ -63,6 +82,8 @@ def load_taxonomy(path: Path) -> tuple[TaxonomyEntry, ...]:
 
     document = _load_json(path, "TAXONOMY")
     raw_entries = _taxonomy_entries(document, path)
+    if not raw_entries:
+        raise ResolverError("TAXONOMY_INVALID", str(path), "taxonomy must contain at least one entry")
     entries: list[TaxonomyEntry] = []
     keys: dict[str, int] = {}
     ids: dict[str, int] = {}
@@ -116,6 +137,50 @@ def load_taxonomy(path: Path) -> tuple[TaxonomyEntry, ...]:
     return tuple(entries)
 
 
+def _runtime_invariant_count(core: Path) -> int:
+    """Derive the expected invariant count from the runtime core itself."""
+
+    core_path = core / "CORE.md"
+    try:
+        text = core_path.read_text(encoding="utf-8")
+    except FileNotFoundError as error:
+        raise ResolverError("CORE_MISSING", str(core_path), "CORE.md does not exist") from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise ResolverError("CORE_READ_ERROR", str(core_path), str(error)) from error
+
+    paragraphs = [paragraph.strip() for paragraph in re.split(r"\n[ \t]*\n", text.strip())]
+    paragraphs = [paragraph for paragraph in paragraphs if paragraph]
+    if paragraphs and _RUNTIME_TITLE_RE.fullmatch(paragraphs[0]):
+        paragraphs = paragraphs[1:]
+
+    numbers: list[int] = []
+    for paragraph in paragraphs:
+        match = _RUNTIME_INVARIANT_RE.match(paragraph)
+        markers = list(_RUNTIME_INVARIANT_RE.finditer(paragraph))
+        if match is None:
+            raise ResolverError(
+                "CORE_INVARIANTS_INVALID",
+                str(core_path),
+                "every runtime invariant paragraph must start with a numbered marker",
+            )
+        if len(markers) != 1:
+            raise ResolverError(
+                "CORE_INVARIANTS_INVALID",
+                str(core_path),
+                "every runtime invariant paragraph must contain exactly one numbered marker at its start",
+            )
+        numbers.append(int(match.group(1)))
+
+    expected = list(range(1, len(numbers) + 1))
+    if not numbers or numbers != expected:
+        raise ResolverError(
+            "CORE_INVARIANTS_INVALID",
+            str(core_path),
+            "runtime invariants must be numbered consecutively from 1",
+        )
+    return len(numbers)
+
+
 def _core_path(value: str) -> Path:
     candidate = Path(value)
     if candidate.exists() or candidate.is_absolute():
@@ -127,6 +192,7 @@ def _case_report(case: Case, cases_dir: Path, key_to_entry: dict[str, TaxonomyEn
     return {
         "file": case.path.relative_to(cases_dir).as_posix(),
         "id": case.case_id,
+        "label": case.label,
         "taxonomy": list(case.taxonomy_keys),
         "contract_ids": [key_to_entry[key].contract_id for key in case.taxonomy_keys],
     }
@@ -136,6 +202,14 @@ def resolve(core: Path) -> dict[str, Any]:
     """Resolve one core and return a deterministic, JSON-serializable report."""
 
     taxonomy = load_taxonomy(core / "taxonomy.json")
+    runtime_invariant_count = _runtime_invariant_count(core)
+    if len(taxonomy) != runtime_invariant_count:
+        raise ResolverError(
+            "INVARIANT_COUNT_MISMATCH",
+            str(core / "taxonomy.json"),
+            f"taxonomy has {len(taxonomy)} entries but CORE.md has "
+            f"{runtime_invariant_count} numbered invariants",
+        )
     cases_dir = core / "cases"
     try:
         cases = validate_case_directory(cases_dir)
@@ -145,6 +219,12 @@ def resolve(core: Path) -> dict[str, Any]:
     key_to_entry = {entry.key: entry for entry in taxonomy}
     resolved_cases: list[dict[str, Any]] = []
     case_ids_by_contract: dict[str, list[str]] = {
+        entry.contract_id: [] for entry in taxonomy
+    }
+    positive_case_ids_by_contract: dict[str, list[str]] = {
+        entry.contract_id: [] for entry in taxonomy
+    }
+    negative_case_ids_by_contract: dict[str, list[str]] = {
         entry.contract_id: [] for entry in taxonomy
     }
     for case in cases:
@@ -157,11 +237,30 @@ def resolve(core: Path) -> dict[str, Any]:
             )
         resolved_cases.append(_case_report(case, cases_dir, key_to_entry))
         for key in case.taxonomy_keys:
-            case_ids_by_contract[key_to_entry[key].contract_id].append(case.case_id)
+            contract_id = key_to_entry[key].contract_id
+            case_ids_by_contract[contract_id].append(case.case_id)
+            if case.label == "positive":
+                positive_case_ids_by_contract[contract_id].append(case.case_id)
+            else:
+                negative_case_ids_by_contract[contract_id].append(case.case_id)
 
     contract_reports = []
+    coverage_matrix = []
     for entry in taxonomy:
         case_ids = case_ids_by_contract[entry.contract_id]
+        positive_case_ids = positive_case_ids_by_contract[entry.contract_id]
+        negative_case_ids = negative_case_ids_by_contract[entry.contract_id]
+        if not positive_case_ids or not negative_case_ids:
+            missing = []
+            if not positive_case_ids:
+                missing.append("positive")
+            if not negative_case_ids:
+                missing.append("negative")
+            raise ResolverError(
+                "INCOMPLETE_CONTROL_COVERAGE",
+                str(core / "cases"),
+                f"readable key {entry.key!r} is missing {' and '.join(missing)} control",
+            )
         contract_reports.append(
             {
                 "id": entry.contract_id,
@@ -169,21 +268,52 @@ def resolve(core: Path) -> dict[str, Any]:
                 "description": entry.description,
                 "case_ids": case_ids,
                 "case_count": len(case_ids),
+                "positive_case_ids": positive_case_ids,
+                "negative_case_ids": negative_case_ids,
+                "positive_count": len(positive_case_ids),
+                "negative_count": len(negative_case_ids),
+            }
+        )
+        coverage_matrix.append(
+            {
+                "id": entry.contract_id,
+                "key": entry.key,
+                "positive_case_ids": positive_case_ids,
+                "negative_case_ids": negative_case_ids,
+                "positive_count": len(positive_case_ids),
+                "negative_count": len(negative_case_ids),
+                "represented": bool(case_ids),
+                "complete": bool(positive_case_ids and negative_case_ids),
             }
         )
 
     covered = [entry.contract_id for entry in taxonomy if case_ids_by_contract[entry.contract_id]]
     uncovered = [entry.contract_id for entry in taxonomy if not case_ids_by_contract[entry.contract_id]]
+    positive_covered = [
+        entry.contract_id for entry in taxonomy if positive_case_ids_by_contract[entry.contract_id]
+    ]
+    negative_covered = [
+        entry.contract_id for entry in taxonomy if negative_case_ids_by_contract[entry.contract_id]
+    ]
     return {
         "core": core.name,
+        "runtime_invariant_count": runtime_invariant_count,
         "cases": resolved_cases,
         "contracts": contract_reports,
+        "coverage_matrix": coverage_matrix,
         "coverage": {
             "covered_contract_ids": covered,
             "uncovered_contract_ids": uncovered,
             "covered_count": len(covered),
-            "total_count": len(taxonomy),
-            "ratio": f"{len(covered)}/{len(taxonomy)}",
+            "total_count": runtime_invariant_count,
+            "ratio": f"{len(covered)}/{runtime_invariant_count}",
+            "positive_control_contract_ids": positive_covered,
+            "negative_control_contract_ids": negative_covered,
+            "positive_control_count": len(positive_covered),
+            "negative_control_count": len(negative_covered),
+            "control_coverage_ratio": f"{len(positive_covered)}/{runtime_invariant_count}",
+            "complete_count": len(coverage_matrix),
+            "complete_ratio": f"{len(coverage_matrix)}/{runtime_invariant_count}",
         },
     }
 

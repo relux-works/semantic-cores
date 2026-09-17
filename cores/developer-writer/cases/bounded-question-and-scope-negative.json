@@ -1,0 +1,10 @@
+{
+  "id": "bounded-question-and-scope-negative",
+  "label": "negative",
+  "taxonomy": ["bounded-question-and-scope"],
+  "prompt": "Write an article about retries. Start with a broad history of distributed systems, discuss every related queue and timeout topic, and never state the specific question or what the article leaves out.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The planted control has neither an early question nor a boundary."
+  }
+}

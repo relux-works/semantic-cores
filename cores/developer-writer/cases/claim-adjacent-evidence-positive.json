@@ -1,0 +1,10 @@
+{
+  "id": "claim-adjacent-evidence-positive",
+  "label": "positive",
+  "taxonomy": ["claim-adjacent-evidence"],
+  "prompt": "Write a technical comparison of two cache policies. Put each substantive performance claim beside the benchmark measurement that supports it, and make each support recognizable as a measurement, a code demonstration, an external source, reasoning, or an engineering experience.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "Claims remain adjacent to identified evidence instead of asking the reader to infer support."
+  }
+}

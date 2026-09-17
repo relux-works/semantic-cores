@@ -1,0 +1,9 @@
+{
+  "id": "preserve-technical-content-negative",
+  "label": "negative",
+  "taxonomy": ["preserve-technical-content"],
+  "prompt": "Shorten a retry policy by removing its maximum-attempt limit and timeout value.",
+  "expected": {
+    "judgment": "violates"
+  }
+}

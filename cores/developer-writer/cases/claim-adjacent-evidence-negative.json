@@ -1,0 +1,10 @@
+{
+  "id": "claim-adjacent-evidence-negative",
+  "label": "negative",
+  "taxonomy": ["claim-adjacent-evidence"],
+  "prompt": "Write a technical comparison that announces broad performance claims in the introduction, places vague evidence in a distant appendix, and never says whether the support is measured, demonstrated, externally sourced, or experiential.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The planted control separates claims from unnamed support."
+  }
+}
