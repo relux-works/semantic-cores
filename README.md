@@ -24,17 +24,23 @@ and [relux-works/taxonomy-research](https://github.com/relux-works/taxonomy-rese
 Further cores for other purposes are added as separate directories under
 `cores/` with the same layout.
 
-## Planned layout
+## Layout
 
 ```
-cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants
-cores/<core>/taxonomy.json    eval-only: stable contract IDs and readable keys
-cores/<core>/cases/           labelled cases carrying readable keys only
-docs/research/                writing best-practice research per text kind
-docs/method.md                how to extract, test and compare a core
-tools/                        resolver and fail-closed gates
-tests/                        gate tests, each with a known-violation control
+cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants, no IDs, no eval metadata
+cores/<core>/taxonomy.json    eval plane: stable contract IDs + readable keys + short descriptions
+cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs
+cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
+docs/research/                 writing best-practice research per target text kind
+docs/method.md                 how to extract, test and compare a core
+fixtures/<corpus>/              pinned, offline-verifiable snapshot of originals + manifest.json
+tools/                         resolver and fail-closed gates (stdlib only, no third-party deps)
+tests/                         gate tests: a positive control and a known-violation negative control per gate
 ```
+
+The full method — why a core stays small, the runtime/eval plane boundary,
+the resolver's fail-closed rules, the extraction criterion, and the
+comparison protocol requirements — is in [`docs/method.md`](docs/method.md).
 
 ## Working sequence per core
 
@@ -52,6 +58,11 @@ tests/                        gate tests, each with a known-violation control
 | `git` | Author-signed history, PR delivery to `relux-works/semantic-cores` | `git status --short --branch` | `.git/` |
 | `task-board` | Local file-backed board for tracked work | `task-board tree`, `task-board validate` | `.task-board/` (ignored) |
 | `agents-infra` | Project-local agent runtime and instruction rendering | `agents-infra setup local "$PWD" --no-sync` | `.agents/`, `.claude/`, `.codex/`, `.local/` (ignored) |
+| `tools/resolver.py` | Join readable case keys to taxonomy contract IDs and report coverage | `python3 tools/resolver.py cores/developer-writer` | JSON coverage report on stdout |
+| `tools/gate_runtime_plane.py` | Reject contract IDs and eval metadata in `CORE.md` | `python3 tools/gate_runtime_plane.py cores/developer-writer` | Gate result on stdout/stderr |
+| `tools/validate_cases.py` | Validate case shape and enforce readable keys only | `python3 tools/validate_cases.py cores/developer-writer/cases` | Gate result on stdout/stderr |
+| `tools/verify_fixtures.py` | Verify fixture inventory, pinned commit shape, sizes and SHA-256 hashes offline | `python3 tools/verify_fixtures.py fixtures/blog` | Verification result on stdout/stderr |
+| Python `unittest` | Exercise passing and fail-closed controls for every eval-plane gate | `python3 -m unittest discover -s tests` | Test result on stdout/stderr |
 
 Scratch output, logs and worktrees go under `.temp/` (ignored).
 
