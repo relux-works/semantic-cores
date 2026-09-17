@@ -31,11 +31,11 @@ cores/<core>/CORE.md          runtime plane: plain-language behavioral invariant
 cores/<core>/taxonomy.json    eval plane: stable contract IDs + readable keys + short descriptions
 cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs
 cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
-docs/research/                 writing best-practice research per target text kind
-docs/method.md                 how to extract, test and compare a core
-fixtures/<corpus>/              pinned, offline-verifiable snapshot of originals + manifest.json
-tools/                         resolver and fail-closed gates (stdlib only, no third-party deps)
-tests/                         gate tests: a positive control and a known-violation negative control per gate
+docs/research/                writing best-practice research per target text kind
+docs/method.md                how to extract, test and compare a core
+fixtures/<corpus>/            pinned, offline-verifiable snapshot of originals + manifest.json
+tools/                        resolver and fail-closed gates (stdlib only, no third-party deps)
+tests/                        gate tests: a positive control and a known-violation negative control per gate
 ```
 
 The full method — why a core stays small, the runtime/eval plane boundary,
@@ -62,6 +62,7 @@ comparison protocol requirements — is in [`docs/method.md`](docs/method.md).
 | `tools/resolver.py` | Join readable case keys to taxonomy contract IDs and report coverage | `python3 tools/resolver.py cores/developer-writer` | JSON coverage report on stdout |
 | `tools/gate_runtime_plane.py` | Reject contract IDs and eval metadata in `CORE.md` | `python3 tools/gate_runtime_plane.py cores/developer-writer` | Gate result on stdout/stderr |
 | `tools/validate_cases.py` | Validate case shape and enforce readable keys only | `python3 tools/validate_cases.py cores/developer-writer/cases` | Gate result on stdout/stderr |
+| `.scripts/pin-blog-fixtures.sh` | Reproduce the offline blog corpus from an exact upstream commit | `.scripts/pin-blog-fixtures.sh <commit-hash>` | `fixtures/blog/` |
 | `tools/verify_fixtures.py` | Verify fixture inventory, pinned commit shape, sizes and SHA-256 hashes offline | `python3 tools/verify_fixtures.py fixtures/blog` | Verification result on stdout/stderr |
 | Python `unittest` | Exercise passing and fail-closed controls for every eval-plane gate | `python3 -m unittest discover -s tests` | Test result on stdout/stderr |
 

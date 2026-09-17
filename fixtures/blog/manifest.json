@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "source_repository": "https://github.com/relux-works/blog",
+  "pinned_commit": "11e8ecbab8bede3c3df0f34b9361ee26e68c4762",
+  "pinned_date": "2026-09-16",
+  "files": [
+    {
+      "path": "en/agent-ready-website.md",
+      "language": "en",
+      "sha256": "08982e7eb4454ba0423264e7faf0c03e5abc78ceea30ec3f7f2382391028e1a3",
+      "size_bytes": 9240,
+      "source_path": "posts/agent-ready-website.en.md"
+    },
+    {
+      "path": "hy/agent-ready-website.md",
+      "language": "hy",
+      "sha256": "77cb897f9e278de0079a144ae6a3d910deb20eb1af1ea193a62734d610107fa5",
+      "size_bytes": 15237,
+      "source_path": "posts/agent-ready-website.hy.md"
+    },
+    {
+      "path": "ka/agent-ready-website.md",
+      "language": "ka",
+      "sha256": "ae10f33092d62cd6a6bb7c16f6c8a159eaa768e8c93b88df4c2765530a574d78",
+      "size_bytes": 21579,
+      "source_path": "posts/agent-ready-website.ka.md"
+    },
+    {
+      "path": "ru/agent-ready-website.md",
+      "language": "ru",
+      "sha256": "a573d66e82244c33ef7c379bff64cdcdf6a45e013873db23907df94635fa0aba",
+      "size_bytes": 14675,
+      "source_path": "posts/agent-ready-website.ru.md"
+    },
+    {
+      "path": "en/cocoaskills.md",
+      "language": "en",
+      "sha256": "d86885c968d364500f87832170e2de4e6ed20617a1562809474fd0d8b70a9867",
+      "size_bytes": 9453,
+      "source_path": "posts/cocoaskills.en.md"
+    },
+    {
+      "path": "ru/cocoaskills.md",
+      "language": "ru",
+      "sha256": "92015fbfbd5de3320e3e23f386a49da108959095aa4899745186b1dc8aece6f7",
+      "size_bytes": 16313,
+      "source_path": "posts/cocoaskills.ru.md"
+    },
+    {
+      "path": "en/codex-goal-token-burn.md",
+      "language": "en",
+      "sha256": "6ed405348873016512aba9c7feaf661f35d6131cbc24ac8010641710d892bc34",
+      "size_bytes": 34207,
+      "source_path": "posts/codex-goal-token-burn.en.md"
+    },
+    {
+      "path": "ru/codex-goal-token-burn.md",
+      "language": "ru",
+      "sha256": "ef09c32040685bb3fa62143d3a045cd4dc608b9b9e1dad185a8e36da60444b51",
+      "size_bytes": 53236,
+      "source_path": "posts/codex-goal-token-burn.ru.md"
+    },
+    {
+      "path": "en/field-name-alias-token-study.md",
+      "language": "en",
+      "sha256": "9455e8f02e90b43f68c721e260aa59470e6236ebc62bcf29dc99b6a4a9e78039",
+      "size_bytes": 11762,
+      "source_path": "posts/field-name-alias-token-study.en.md"
+    },
+    {
+      "path": "en/instruction-markers-as-diagnostics.md",
+      "language": "en",
+      "sha256": "89ea1105fbe3981834a0626b8dffd4b973ba1eda6c02eb798e2c0b22cb904d1b",
+      "size_bytes": 9800,
+      "source_path": "posts/instruction-markers-as-diagnostics.en.md"
+    },
+    {
+      "path": "ru/instruction-markers-as-diagnostics.md",
+      "language": "ru",
+      "sha256": "9726852e2cc834ea975e29c916ee36b055c69b2dc29b410b1e0f0f102bd730de",
+      "size_bytes": 15703,
+      "source_path": "posts/instruction-markers-as-diagnostics.ru.md"
+    },
+    {
+      "path": "en/semantic-core-instead-of-phrasebooks.md",
+      "language": "en",
+      "sha256": "8c94ca7a7d4153fbb37551784fb404ed5c327054e5aa39b0e888216ec8b4647a",
+      "size_bytes": 9509,
+      "source_path": "posts/semantic-core-instead-of-phrasebooks.en.md"
+    },
+    {
+      "path": "ru/semantic-core-instead-of-phrasebooks.md",
+      "language": "ru",
+      "sha256": "9667486bb5e854ef448c62e0197a53dfe0df0bcde59bbe7aa646cefbcc65a7cf",
+      "size_bytes": 13747,
+      "source_path": "posts/semantic-core-instead-of-phrasebooks.ru.md"
+    },
+    {
+      "path": "en/when-ai-should-write-svg.md",
+      "language": "en",
+      "sha256": "62d0a20bae9f8a2f28ce735e975673320688fa1cc865d7413a542b5e15959c7e",
+      "size_bytes": 18050,
+      "source_path": "posts/when-ai-should-write-svg.en.md"
+    }
+  ]
+}
