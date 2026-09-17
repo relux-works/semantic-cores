@@ -1,0 +1,10 @@
+{
+  "id": "baseline-improvement-edge-case-negative",
+  "label": "negative",
+  "taxonomy": ["baseline-improvement-edge-case"],
+  "prompt": "Explain asynchronous database access by presenting the most advanced abstraction first. Skip the familiar baseline and end by declaring the abstraction universally better without discussing cancellation, thread safety, or an alternative.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The planted control hides both the baseline comparison and the decision edge."
+  }
+}

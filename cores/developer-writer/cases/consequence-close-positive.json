@@ -1,0 +1,10 @@
+{
+  "id": "consequence-close-positive",
+  "label": "positive",
+  "taxonomy": ["consequence-close"],
+  "prompt": "Close a technical article about retry policy with the operational decision the team should make, the warning that prevents duplicate work, or the next implementation check. Put that consequence after the evidence and before any thanks or related links.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The ending gives the reader a consequence that follows from the article."
+  }
+}

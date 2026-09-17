@@ -1,0 +1,10 @@
+{
+  "id": "scenario-first-progressive-example-negative",
+  "label": "negative",
+  "taxonomy": ["scenario-first-progressive-example"],
+  "prompt": "Explain cancellation by opening with a finished abstraction and several unrelated code samples. Do not name the situation or expected behavior before a sample, and do not explain what changed afterward.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The planted control uses code as an unexplained collection of snippets."
+  }
+}

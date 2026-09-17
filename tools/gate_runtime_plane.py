@@ -39,6 +39,9 @@ EVAL_METADATA_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "case taxonomy mapping",
         re.compile(r"\bcases?[- ]to[- ]invariants?\b", re.IGNORECASE),
     ),
+    ("citation matrix", re.compile(r"\bcitation\s+matrix\b", re.IGNORECASE)),
+    ("scoring instructions", re.compile(r"\bscoring\s+instructions?\b", re.IGNORECASE)),
+    ("evaluation criteria", re.compile(r"\bevaluation\s+criteria\b", re.IGNORECASE)),
 )
 
 

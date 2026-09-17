@@ -1,0 +1,10 @@
+{
+  "id": "concrete-problem-opening-negative",
+  "label": "negative",
+  "taxonomy": ["concrete-problem-opening"],
+  "prompt": "Write a technical note about retry loops. Begin with a generic definition of reliability and several paragraphs of background, and mention the duplicate-request production problem only near the end of the introduction.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The planted control delays the concrete tension behind generic background."
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "explicit-tradeoffs-and-boundaries-positive",
+  "label": "positive",
+  "taxonomy": ["explicit-tradeoffs-and-boundaries"],
+  "prompt": "Recommend dependency injection for a network client. State the maintenance benefit, the added indirection, the failure modes it does not solve, and the small scripts or stable one-off calls where the recommendation does not apply.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The recommendation carries its costs, limits, and refusal boundary."
+  }
+}

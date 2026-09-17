@@ -1,0 +1,10 @@
+{
+  "id": "proportional-semantic-headings-negative",
+  "label": "negative",
+  "taxonomy": ["proportional-semantic-headings"],
+  "prompt": "Write the same focused note with a contents list and a separate heading for the introduction, every paragraph, every transition, and the conclusion, even when those headings name no distinct concept.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The planted control uses headings as repetitive scaffolding rather than waypoints."
+  }
+}

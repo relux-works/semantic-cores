@@ -1,0 +1,10 @@
+{
+  "id": "scenario-first-progressive-example-positive",
+  "label": "positive",
+  "taxonomy": ["scenario-first-progressive-example"],
+  "prompt": "Explain how to add cancellation to a file upload. Before each code sample, name the upload situation and the behavior the reader should observe; let one running example grow from a direct upload to a cancellable upload; after each sample explain what changed.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The example grows from a named situation and each sample has an expected behavior and interpretation."
+  }
+}

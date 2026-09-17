@@ -1,0 +1,10 @@
+{
+  "id": "bounded-question-and-scope-positive",
+  "label": "positive",
+  "taxonomy": ["bounded-question-and-scope"],
+  "prompt": "Write an article answering whether a service should retry a timed-out request. State that exact question and say that the article covers client-side policy but not server queue design before explaining the general history of retries.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The reader gets the question and scope boundary before broad background."
+  }
+}
