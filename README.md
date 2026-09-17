@@ -1,0 +1,60 @@
+# semantic-cores
+
+Writing semantic cores for language models: per-writer, per-purpose sets of
+behavioral invariants instead of universal "good writing" rule lists.
+
+A semantic core describes how a specific kind of human writer builds a text:
+what they preserve, what they cut, how they order evidence and claims, where
+they stop. The core stays small and lives in runtime context. Evaluation
+metadata (stable contract IDs, case-to-invariant taxonomy, coverage matrices,
+reports) stays in an eval-only plane and never reaches the model. The method
+and its evidence are described in
+[A Semantic Core Instead of a Phrasebook](https://relux.works/en/blog/semantic-core-instead-of-phrasebooks/)
+and [relux-works/taxonomy-research](https://github.com/relux-works/taxonomy-research).
+
+## Cores
+
+| Core | Writer | Target texts | Status |
+| --- | --- | --- | --- |
+| `developer-writer` | A strong developer writing technical publications | Blog articles, engineering write-ups | planned (first) |
+| `blogger` | A blogger with a personal voice | Blog posts, newsletters | planned |
+| `article-writer` | A long-form article writer | Feature articles, essays | planned |
+| `marketing-writer` | A marketing writer | Marketing articles, landing copy | planned |
+
+Further cores for other purposes are added as separate directories under
+`cores/` with the same layout.
+
+## Planned layout
+
+```
+cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants
+cores/<core>/taxonomy.json    eval-only: stable contract IDs and readable keys
+cores/<core>/cases/           labelled cases carrying readable keys only
+docs/research/                writing best-practice research per text kind
+docs/method.md                how to extract, test and compare a core
+tools/                        resolver and fail-closed gates
+tests/                        gate tests, each with a known-violation control
+```
+
+## Working sequence per core
+
+1. Research writing best practices for the target text kinds.
+2. Extract the semantic core into `CORE.md`.
+3. Write the eval taxonomy, cases, resolver and gates; prove each gate fails on
+   a known violation.
+4. Rewrite the original texts with the core and compare against the originals
+   under a stated protocol, reporting models, repetitions, controls and limits.
+
+## Tools
+
+| Tool | Purpose | Run | Outputs |
+| --- | --- | --- | --- |
+| `git` | Author-signed history, PR delivery to `relux-works/semantic-cores` | `git status --short --branch` | `.git/` |
+| `task-board` | Local file-backed board for tracked work | `task-board tree`, `task-board validate` | `.task-board/` (ignored) |
+| `agents-infra` | Project-local agent runtime and instruction rendering | `agents-infra setup local "$PWD" --no-sync` | `.agents/`, `.claude/`, `.codex/`, `.local/` (ignored) |
+
+Scratch output, logs and worktrees go under `.temp/` (ignored).
+
+## Authors
+
+Alexis Grigoryev and Ivan Oparin, Relux Works. Licensed under the Apache License, Version 2.0 (see `LICENSE` and `NOTICE`).
