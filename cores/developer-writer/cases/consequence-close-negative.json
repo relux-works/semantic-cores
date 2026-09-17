@@ -1,0 +1,10 @@
+{
+  "id": "consequence-close-negative",
+  "label": "negative",
+  "taxonomy": ["consequence-close"],
+  "prompt": "Close a technical article with a recap of its section titles followed by generic encouragement to keep learning. Do not state a decision, warning, next action, or practical consequence.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The planted control ends at summary and encouragement without an actionable consequence."
+  }
+}

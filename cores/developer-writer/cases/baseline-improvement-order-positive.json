@@ -1,0 +1,10 @@
+{
+  "id": "baseline-improvement-order-positive",
+  "label": "positive",
+  "taxonomy": ["baseline-improvement-edge-case"],
+  "prompt": "Explain a parser by showing the familiar hand-written parser first, then the faster parser implementation, and finally a malformed-input edge case that affects the choice. Describe the sequence without making a technique recommendation.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The explanation uniquely demonstrates baseline-first ordering followed by an improvement and a decision-relevant edge case."
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "recommendation-boundary-negative",
+  "label": "negative",
+  "taxonomy": ["explicit-tradeoffs-and-boundaries"],
+  "prompt": "Recommend batching requests for every API as universally correct. Give no tradeoff, failure mode, applicability limit, or statement of what the demonstration does not prove. Do not add a baseline or improvement sequence.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The control isolates the missing recommendation boundaries without testing baseline ordering."
+  }
+}

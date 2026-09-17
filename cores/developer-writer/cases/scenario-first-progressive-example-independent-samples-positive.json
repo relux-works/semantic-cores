@@ -1,0 +1,10 @@
+{
+  "id": "scenario-first-progressive-example-independent-samples-positive",
+  "label": "positive",
+  "taxonomy": ["scenario-first-progressive-example"],
+  "prompt": "Explain two truly independent techniques for validating a file upload: one sample handles checksum validation and another handles resumable transfer. Before each code sample, name its situation and expected behavior; after each, say what the sample shows. Keep the samples separate because neither is a more capable stage of the other.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The independent samples use the permitted separate-sample shape and both have situation, behavior, and interpretation framing."
+  }
+}

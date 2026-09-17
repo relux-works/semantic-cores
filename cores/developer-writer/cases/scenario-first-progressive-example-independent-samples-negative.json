@@ -1,0 +1,10 @@
+{
+  "id": "scenario-first-progressive-example-independent-samples-negative",
+  "label": "negative",
+  "taxonomy": ["scenario-first-progressive-example"],
+  "prompt": "Explain two independent upload techniques with code samples. Present the snippets without naming the situation or expected behavior before them, and end each snippet without saying what it shows. Do not make either technique a baseline, improvement, or recommendation.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The control isolates the missing per-sample framing while avoiding progression and recommendation requirements."
+  }
+}

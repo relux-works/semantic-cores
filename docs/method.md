@@ -41,6 +41,10 @@ Every core is split across two planes that never mix at runtime.
 - What the model actually reads when producing text.
 - Plain language only: the invariants as a writer would explain them to
   another writer.
+- The runtime artifact has an optional title followed by consecutively numbered
+  invariant paragraphs; each paragraph must contain exactly one marker at its
+  start. Unnumbered rule paragraphs and multiple markers in one paragraph are
+  invalid because they cannot be assigned coverage safely.
 - No contract IDs, no taxonomy references, no coverage data, no eval
   metadata of any kind. If a string in `CORE.md` matches the contract ID
   pattern (defined once in the shared eval tooling and reused everywhere an ID
@@ -55,8 +59,9 @@ Every core is split across two planes that never mix at runtime.
   human-facing name used everywhere outside the taxonomy itself), plus a
   short description.
 - `cases/` holds labelled examples — inputs and expected judgments — that
-  reference invariants **by readable key only**. A case file never contains a
-  contract ID.
+  reference invariants **by readable key only**. A case's `label` is either
+  `positive` or `negative`; every invariant needs both controls. A case file
+  never contains a contract ID.
 - `reports/` holds resolver coverage output (which contracts have cases,
   which do not) and comparison reports produced against pinned fixtures.
 - None of this plane reaches the model. It exists to let a test harness
@@ -73,7 +78,10 @@ without silently breaking eval.
 Cases carry readable keys, not IDs, so something has to join the two at
 report time. That something is the resolver (`tools/resolver.py`): it loads
 `taxonomy.json` and every case under `cases/`, resolves each case's readable
-key to its contract ID, and produces a coverage report.
+key to its contract ID, and produces a coverage report. The report contains
+one matrix row per runtime invariant, with the readable key, stable ID, and
+positive and negative case IDs. Its `8/8`-style ratios are measured from the
+runtime invariant count and resolved case labels.
 
 The resolver fails closed. It is wrong for it to silently drop, ignore, or
 best-effort-guess past any of the following; each one is a non-zero exit with
@@ -84,9 +92,17 @@ a named error, and none of them produce a partial report:
 - **Duplicate key** — the taxonomy defines the same readable key twice.
 - **Duplicate ID** — the taxonomy assigns the same contract ID to two
   entries.
+- **Ambiguous taxonomy** — a taxonomy object supplies more than one supported
+  entry container, such as both `contracts` and `taxonomy`; the resolver does
+  not choose one silently.
 - **Malformed case** — a case file does not match the required shape (for
   example, missing required fields, or a contract ID present where only a
   readable key is allowed).
+- **Incomplete controls** — an invariant is missing either a positive or a
+  negative case.
+- **Malformed runtime invariant list** — a non-empty runtime paragraph after
+  the optional title is not a consecutively numbered invariant. This keeps an
+  unnumbered rule from disappearing from the coverage denominator.
 
 Fail-closed here means: an eval run that cannot establish a clean, unambiguous
 join between cases and taxonomy must not proceed to report coverage or

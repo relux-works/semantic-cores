@@ -1,0 +1,10 @@
+{
+  "id": "recommendation-boundary-positive",
+  "label": "positive",
+  "taxonomy": ["explicit-tradeoffs-and-boundaries"],
+  "prompt": "Recommend batching requests for a high-latency API. State the throughput benefit and queueing cost, name a failure mode it does not address, say when batching does not apply, and explain what the demonstration does not prove. Do not add a baseline or improvement sequence.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The recommendation carries its tradeoffs, failure boundary, applicability limit, and non-claim without invoking rule 4's ordering behavior."
+  }
+}
