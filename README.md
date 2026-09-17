@@ -58,6 +58,7 @@ comparison protocol requirements — is in [`docs/method.md`](docs/method.md).
 | `git` | Author-signed history, PR delivery to `relux-works/semantic-cores` | `git status --short --branch` | `.git/` |
 | `task-board` | Local file-backed board for tracked work | `task-board tree`, `task-board validate` | `.task-board/` (ignored) |
 | `agents-infra` | Project-local agent runtime and instruction rendering | `agents-infra setup local "$PWD" --no-sync` | `.agents/`, `.claude/`, `.codex/`, `.local/` (ignored) |
+| `curl` | Bounded primary-source retrieval when the browser reader cannot open a research URL | `curl -L --fail --silent --show-error URL -o .temp/<task>/source.html` | `.temp/` (ignored) |
 | `tools/resolver.py` | Join readable case keys to taxonomy contract IDs and report coverage | `python3 tools/resolver.py cores/developer-writer` | JSON coverage report on stdout |
 | `tools/gate_runtime_plane.py` | Reject contract IDs and eval metadata in `CORE.md` | `python3 tools/gate_runtime_plane.py cores/developer-writer` | Gate result on stdout/stderr |
 | `tools/validate_cases.py` | Validate case shape and enforce readable keys only | `python3 tools/validate_cases.py cores/developer-writer/cases` | Gate result on stdout/stderr |
