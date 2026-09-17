@@ -16,7 +16,7 @@ and [relux-works/taxonomy-research](https://github.com/relux-works/taxonomy-rese
 
 | Core | Writer | Target texts | Status |
 | --- | --- | --- | --- |
-| `developer-writer` | A strong developer writing technical publications | Blog articles, engineering write-ups | planned (first) |
+| `developer-writer` | A strong developer writing technical publications | Blog articles, engineering write-ups | runtime drafted (review pending) |
 | `blogger` | A blogger with a personal voice | Blog posts, newsletters | planned |
 | `article-writer` | A long-form article writer | Feature articles, essays | planned |
 | `marketing-writer` | A marketing writer | Marketing articles, landing copy | planned |
