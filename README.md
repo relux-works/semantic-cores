@@ -24,17 +24,23 @@ and [relux-works/taxonomy-research](https://github.com/relux-works/taxonomy-rese
 Further cores for other purposes are added as separate directories under
 `cores/` with the same layout.
 
-## Planned layout
+## Layout
 
 ```
-cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants
-cores/<core>/taxonomy.json    eval-only: stable contract IDs and readable keys
-cores/<core>/cases/           labelled cases carrying readable keys only
-docs/research/                writing best-practice research per text kind
-docs/method.md                how to extract, test and compare a core
-tools/                        resolver and fail-closed gates
-tests/                        gate tests, each with a known-violation control
+cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants, no IDs, no eval metadata
+cores/<core>/taxonomy.json    eval plane: stable contract IDs + readable keys + short descriptions
+cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs
+cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
+docs/research/                 writing best-practice research per target text kind
+docs/method.md                 how to extract, test and compare a core
+fixtures/<corpus>/              pinned, offline-verifiable snapshot of originals + manifest.json
+tools/                         resolver and fail-closed gates (stdlib only, no third-party deps)
+tests/                         gate tests: a positive control and a known-violation negative control per gate
 ```
+
+The full method — why a core stays small, the runtime/eval plane boundary,
+the resolver's fail-closed rules, the extraction criterion, and the
+comparison protocol requirements — is in [`docs/method.md`](docs/method.md).
 
 ## Working sequence per core
 
