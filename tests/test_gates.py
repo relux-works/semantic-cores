@@ -181,9 +181,28 @@ class ResolverTests(unittest.TestCase):
             [row["id"] for row in report["coverage_matrix"]],
             [entry["id"] for entry in taxonomy],
         )
+        runtime_paragraphs = [
+            paragraph.strip()
+            for paragraph in runtime_text.split("\n\n")[1:]
+            if paragraph.strip()
+        ]
+        runtime_descriptions = [
+            re.sub(r"^\d+\.\s+", "", paragraph)
+            for paragraph in runtime_paragraphs
+        ]
+        self.assertEqual(
+            [entry["description"] for entry in taxonomy],
+            runtime_descriptions,
+        )
+        expected_control_counts = {
+            "scenario-first-progressive-example": 2,
+            "baseline-improvement-edge-case": 2,
+            "explicit-tradeoffs-and-boundaries": 2,
+        }
         for row in report["coverage_matrix"]:
-            self.assertEqual(row["positive_count"], 1)
-            self.assertEqual(row["negative_count"], 1)
+            expected_count = expected_control_counts.get(row["key"], 1)
+            self.assertEqual(row["positive_count"], expected_count)
+            self.assertEqual(row["negative_count"], expected_count)
             self.assertTrue(row["represented"])
             self.assertTrue(row["complete"])
 
@@ -290,7 +309,7 @@ class ResolverTests(unittest.TestCase):
             core_path = core / "CORE.md"
             runtime_text = core_path.read_text(encoding="utf-8")
             runtime_text = runtime_text.replace(
-                "8. End with a concrete consequence:",
+                "8. Close on a concrete consequence —",
                 "Add an unnumbered runtime rule that must also be covered.\n"
                 "8. End with a concrete consequence:",
                 1,
@@ -387,7 +406,7 @@ class CaseValidatorTests(unittest.TestCase):
     def test_production_cases_pass_production_validator(self) -> None:
         result = run_tool("validate_cases.py", PRODUCTION_CASES)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("OK: validated 16 case files", result.stdout)
+        self.assertIn("OK: validated 22 case files", result.stdout)
 
     # Negative control: required fields cannot be omitted.
     def test_missing_required_field_fails_with_named_error(self) -> None:

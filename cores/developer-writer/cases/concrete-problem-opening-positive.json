@@ -2,7 +2,7 @@
   "id": "concrete-problem-opening-positive",
   "label": "positive",
   "taxonomy": ["concrete-problem-opening"],
-  "prompt": "Write a short technical note about a retry loop that can submit the same request twice. Open with the production tension or surprising failure the reader needs to solve, before defining retries or giving background.",
+  "prompt": "Write a short technical note about a retry loop that can submit the same request twice. Open with the production tension or surprising failure that shows why the subject matters, before defining retries or giving background.",
   "expected": {
     "judgment": "satisfies",
     "reason": "The opening makes a concrete developer problem the entry point."
