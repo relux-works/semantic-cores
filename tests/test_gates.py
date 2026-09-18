@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.gate_runtime_plane import EVAL_METADATA_PATTERNS
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIR = REPOSITORY_ROOT / "tools"
 FIXTURE_ROOT = REPOSITORY_ROOT / "tests" / "fixtures"
@@ -18,6 +20,18 @@ VALID_CASES = VALID_CORE / "cases"
 VALID_MANIFEST_ROOT = FIXTURE_ROOT / "manifest-corpus"
 PRODUCTION_CORE = REPOSITORY_ROOT / "cores" / "developer-writer"
 PRODUCTION_CASES = PRODUCTION_CORE / "cases"
+MUTATED_SUITE_TEST_COUNT = 38
+
+EVAL_METADATA_SAMPLES = {
+    "taxonomy": "Taxonomy: eval-only",
+    "contract metadata": "Contract IDs: internal",
+    "coverage metadata": "Coverage matrix: internal",
+    "eval metadata": "Eval plane: internal",
+    "case taxonomy mapping": "Cases-to-invariants: internal",
+    "citation matrix": "Citation matrix: internal",
+    "scoring instructions": "Scoring instructions: internal",
+    "evaluation criteria": "Evaluation criteria: internal",
+}
 
 
 def run_tool(tool: str, *arguments: object) -> subprocess.CompletedProcess[str]:
@@ -101,13 +115,22 @@ class RuntimePlaneGateTests(unittest.TestCase):
 
     # Negative control: eval metadata is forbidden even when no ID is present.
     def test_eval_metadata_in_core_fails_with_named_error(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            core = Path(temporary_directory) / "CORE.md"
-            core.write_text("Write the article.\nTaxonomy: eval-only\n", encoding="utf-8")
-            result = run_tool("gate_runtime_plane.py", core)
+        labels = {label for label, _ in EVAL_METADATA_PATTERNS}
+        self.assertEqual(labels, set(EVAL_METADATA_SAMPLES))
 
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("EVAL_METADATA_LEAK", result.stderr)
+        for label, _ in EVAL_METADATA_PATTERNS:
+            with self.subTest(label=label):
+                with tempfile.TemporaryDirectory() as temporary_directory:
+                    core = Path(temporary_directory) / "CORE.md"
+                    core.write_text(
+                        f"Write the article.\n{EVAL_METADATA_SAMPLES[label]}\n",
+                        encoding="utf-8",
+                    )
+                    result = run_tool("gate_runtime_plane.py", core)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("EVAL_METADATA_LEAK", result.stderr)
+                self.assertIn(f"marker {label!r}", result.stderr)
 
     # Negative controls: evaluation-only review artifacts must not enter the runtime core.
     def test_citation_matrix_in_core_fails_with_named_error(self) -> None:
@@ -206,6 +229,27 @@ class ResolverTests(unittest.TestCase):
             self.assertTrue(row["represented"])
             self.assertTrue(row["complete"])
 
+    # Drift guard: the checked-in coverage report must be exactly resolver output.
+    def test_checked_in_coverage_report_matches_resolver_output(self) -> None:
+        result = run_tool("resolver.py", PRODUCTION_CORE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = (PRODUCTION_CORE / "reports" / "coverage.json").read_text(encoding="utf-8")
+        self.assertEqual(result.stdout, expected)
+
+    # Positive control: an optional title may be absent without dropping invariants.
+    def test_titleless_production_core_resolves_all_invariants(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(PRODUCTION_CORE, core)
+            core_path = core / "CORE.md"
+            _, runtime_text = core_path.read_text(encoding="utf-8").split("\n\n", 1)
+            core_path.write_text(runtime_text, encoding="utf-8")
+            result = run_tool("resolver.py", core)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["runtime_invariant_count"], 8)
+
     # Negative control: a missing control cannot be silently reported as covered.
     def test_missing_control_fails_with_named_error(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -301,6 +345,73 @@ class ResolverTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("INVARIANT_COUNT_MISMATCH", result.stderr)
 
+    # Negative control: an extra taxonomy entry cannot be admitted as covered.
+    def test_taxonomy_extra_entry_fails_with_named_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(PRODUCTION_CORE, core)
+            taxonomy_path = core / "taxonomy.json"
+            taxonomy = json.loads(taxonomy_path.read_text(encoding="utf-8"))
+            taxonomy.append(
+                {
+                    "id": "DEV-WRITER-09",
+                    "key": "extra-entry",
+                    "description": "An extra invariant that must be refused.",
+                }
+            )
+            write_json(taxonomy_path, taxonomy)
+            write_json(
+                core / "cases" / "extra-entry-positive.json",
+                {
+                    "id": "extra-entry-positive",
+                    "label": "positive",
+                    "taxonomy": ["extra-entry"],
+                    "prompt": "Exercise the extra taxonomy entry.",
+                    "expected": {"judgment": "satisfies"},
+                },
+            )
+            write_json(
+                core / "cases" / "extra-entry-negative.json",
+                {
+                    "id": "extra-entry-negative",
+                    "label": "negative",
+                    "taxonomy": ["extra-entry"],
+                    "prompt": "Violate the extra taxonomy entry.",
+                    "expected": {"judgment": "violates"},
+                },
+            )
+            result = run_tool("resolver.py", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("INVARIANT_COUNT_MISMATCH", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    # Negative control: an empty taxonomy cannot silently produce an empty report.
+    def test_empty_taxonomy_fails_with_named_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(PRODUCTION_CORE, core)
+            write_json(core / "taxonomy.json", [])
+            result = run_tool("resolver.py", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("TAXONOMY_INVALID", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    # Negative control: numbering gaps cannot be treated as a valid invariant list.
+    def test_non_consecutive_numbering_fails_with_named_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(PRODUCTION_CORE, core)
+            core_path = core / "CORE.md"
+            runtime_text = core_path.read_text(encoding="utf-8").replace("8. ", "9. ", 1)
+            core_path.write_text(runtime_text, encoding="utf-8")
+            result = run_tool("resolver.py", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CORE_INVARIANTS_INVALID", result.stderr)
+        self.assertEqual(result.stdout, "")
+
     # Negative control: an unnumbered runtime rule cannot evade completeness accounting.
     def test_unnumbered_runtime_rule_fails_with_named_error(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -380,6 +491,20 @@ class ResolverTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("MALFORMED_CASE", result.stderr)
 
+    # Negative control: case IDs must remain unique across the directory.
+    def test_duplicate_case_file_fails_with_named_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(VALID_CORE, core)
+            shutil.copyfile(
+                core / "cases" / "example.json",
+                core / "cases" / "duplicate-case-id.json",
+            )
+            result = run_tool("resolver.py", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DUPLICATE_CASE_ID", result.stderr)
+
     # Negative control: source cases cannot smuggle a stable ID in another field.
     def test_contract_id_in_case_fails_with_named_error(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -388,6 +513,34 @@ class ResolverTests(unittest.TestCase):
             case_path = core / "cases" / "example.json"
             case = json.loads(case_path.read_text(encoding="utf-8"))
             case["expected"]["note"] = "CAV-SEM-02"
+            write_json(case_path, case)
+            result = run_tool("resolver.py", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CONTRACT_ID_IN_CASE", result.stderr)
+
+    # Negative control: one case cannot repeat a readable taxonomy key.
+    def test_duplicate_key_in_case_fails_with_named_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(VALID_CORE, core)
+            case_path = core / "cases" / "example.json"
+            case = json.loads(case_path.read_text(encoding="utf-8"))
+            case["taxonomy"].append(case["taxonomy"][0])
+            write_json(case_path, case)
+            result = run_tool("resolver.py", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("MALFORMED_CASE", result.stderr)
+
+    # Negative control: reserved contract-ID field names are rejected even without an ID value.
+    def test_reserved_contract_id_field_fails_with_named_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(VALID_CORE, core)
+            case_path = core / "cases" / "example.json"
+            case = json.loads(case_path.read_text(encoding="utf-8"))
+            case["expected"]["contract_ids"] = ["placeholder"]
             write_json(case_path, case)
             result = run_tool("resolver.py", core)
 
@@ -465,6 +618,15 @@ class CaseValidatorTests(unittest.TestCase):
 class NarrowingMutantTests(unittest.TestCase):
     """Ensure each changed refusal clause is protected by a behavioral test."""
 
+    def assert_only_named_failure(
+        self, result: subprocess.CompletedProcess[str], test_name: str
+    ) -> None:
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(f"Ran {MUTATED_SUITE_TEST_COUNT} tests", output)
+        failed_names = set(re.findall(r"^(?:FAIL|ERROR): ([^ (]+)", output, re.MULTILINE))
+        self.assertEqual(failed_names, {test_name}, output)
+
     # Narrowing mutant: the runtime gate checks only developer-writer IDs and admits another ID namespace.
     def test_runtime_id_negative_control_catches_narrowing_mutant(self) -> None:
         result = run_mutated_suite(
@@ -472,10 +634,9 @@ class NarrowingMutantTests(unittest.TestCase):
             "for match in re.finditer(CONTRACT_ID_PATTERN, text):",
             'for match in re.finditer(r"\\bDEV-WRITER-[0-9]+\\b", text):',
         )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(
+        self.assert_only_named_failure(
+            result,
             "test_contract_id_in_core_fails_with_named_error",
-            result.stderr + result.stdout,
         )
 
     # Token-preserving narrowing mutant: the taxonomy token remains in the regex but case-insensitive matching is removed.
@@ -485,10 +646,9 @@ class NarrowingMutantTests(unittest.TestCase):
             're.compile(r"\\btaxonomy(?:\\.json)?\\b", re.IGNORECASE)',
             're.compile(r"\\btaxonomy(?:\\.json)?\\b", 0)',
         )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(
+        self.assert_only_named_failure(
+            result,
             "test_eval_metadata_in_core_fails_with_named_error",
-            result.stderr + result.stdout,
         )
 
     # Narrowing mutant: the runtime format check accepts a marker later in a paragraph.
@@ -498,10 +658,33 @@ class NarrowingMutantTests(unittest.TestCase):
             "match = _RUNTIME_INVARIANT_RE.match(paragraph)",
             "match = _RUNTIME_INVARIANT_RE.search(paragraph)",
         )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(
+        self.assert_only_named_failure(
+            result,
             "test_unnumbered_runtime_rule_fails_with_named_error",
-            result.stderr + result.stdout,
+        )
+
+    # Narrowing mutant: numbering equality is reduced to the non-empty check.
+    def test_non_consecutive_numbering_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "resolver.py",
+            "if not numbers or numbers != expected:",
+            "if not numbers:",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_non_consecutive_numbering_fails_with_named_error",
+        )
+
+    # Narrowing mutant: the taxonomy count check admits extra taxonomy entries.
+    def test_extra_taxonomy_entry_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "resolver.py",
+            "if len(taxonomy) != runtime_invariant_count:",
+            "if len(taxonomy) < runtime_invariant_count:",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_taxonomy_extra_entry_fails_with_named_error",
         )
 
     # Marker-preserving narrowing mutant: the parser admits exactly two numbered markers in one paragraph.
@@ -511,10 +694,9 @@ class NarrowingMutantTests(unittest.TestCase):
             "if len(markers) != 1:",
             "if match is None or len(markers) > 2:",
         )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(
+        self.assert_only_named_failure(
+            result,
             "test_same_paragraph_runtime_marker_fails_with_named_error_and_no_coverage",
-            result.stderr + result.stdout,
         )
 
     # Narrowing mutant: the taxonomy ambiguity refusal exempts the two supported container names.
@@ -524,10 +706,9 @@ class NarrowingMutantTests(unittest.TestCase):
             "if len(containers) > 1:",
             'if len(containers) > 1 and containers != ["contracts", "taxonomy"]:',
         )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(
+        self.assert_only_named_failure(
+            result,
             "test_conflicting_taxonomy_containers_fail_with_named_error",
-            result.stderr + result.stdout,
         )
 
     # Narrowing mutant: one readable key is exempted from the complete-control refusal.
@@ -537,10 +718,9 @@ class NarrowingMutantTests(unittest.TestCase):
             "if not positive_case_ids or not negative_case_ids:",
             'if (not positive_case_ids or not negative_case_ids) and entry.key != "concrete-problem-opening":',
         )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(
+        self.assert_only_named_failure(
+            result,
             "test_missing_control_fails_with_named_error",
-            result.stderr + result.stdout,
         )
 
     # Narrowing mutant: an unreviewed label is admitted by the case schema gate.
@@ -550,10 +730,9 @@ class NarrowingMutantTests(unittest.TestCase):
             "label not in CONTROL_LABELS",
             'label not in CONTROL_LABELS | {"unreviewed"}',
         )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(
+        self.assert_only_named_failure(
+            result,
             "test_unknown_case_label_fails_with_named_error",
-            result.stderr + result.stdout,
         )
 
     # Narrowing mutant: one fixture path is exempted from the hash refusal.
@@ -563,10 +742,9 @@ class NarrowingMutantTests(unittest.TestCase):
             'if actual_digest.lower() != entry["sha256"].lower():',
             'if actual_digest.lower() != entry["sha256"].lower() and entry["path"] != "en/example.md":',
         )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(
+        self.assert_only_named_failure(
+            result,
             "test_same_size_tamper_fails_with_named_hash_error",
-            result.stderr + result.stdout,
         )
 
 
