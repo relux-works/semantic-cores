@@ -31,6 +31,10 @@ cores/<core>/CORE.md          runtime plane: plain-language behavioral invariant
 cores/<core>/taxonomy.json    eval plane: stable contract IDs + readable keys + short descriptions
 cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs
 cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
+agents/skills/semantic-core-<core>/SKILL.md
+                               project-local role skill source; one body per core
+.claude/skills/ and .codex/skills/
+                               generated source-linked agent surfaces (ignored)
 docs/research/                writing best-practice research per target text kind
 docs/method.md                how to extract, test and compare a core
 fixtures/<corpus>/            pinned, offline-verifiable snapshot of originals + manifest.json
@@ -41,6 +45,9 @@ tests/                        gate tests: a positive control and a known-violati
 The full method — why a core stays small, the runtime/eval plane boundary,
 the resolver's fail-closed rules, the extraction criterion, and the
 comparison protocol requirements — is in [`docs/method.md`](docs/method.md).
+
+Project-local per-core skills and their context boundary are documented in
+[`docs/agent-skills.md`](docs/agent-skills.md).
 
 ## Working sequence per core
 
@@ -62,6 +69,7 @@ comparison protocol requirements — is in [`docs/method.md`](docs/method.md).
 | `tools/resolver.py` | Join readable case keys to taxonomy contract IDs and report coverage | `python3 tools/resolver.py cores/developer-writer` | JSON coverage report on stdout |
 | `tools/gate_runtime_plane.py` | Reject contract IDs and eval metadata in `CORE.md` | `python3 tools/gate_runtime_plane.py cores/developer-writer` | Gate result on stdout/stderr |
 | `tools/validate_cases.py` | Validate case shape and enforce readable keys only | `python3 tools/validate_cases.py cores/developer-writer/cases` | Gate result on stdout/stderr |
+| `tools/core_skills.py` | Discover per-core skills, load one runtime core, and install both agent surfaces | `python3 tools/core_skills.py install --project "$PWD"` | Deterministic JSON install report; source-linked `.claude/` and `.codex/` entries |
 | `.scripts/pin-blog-fixtures.sh` | Reproduce the offline blog corpus from an exact upstream commit | `.scripts/pin-blog-fixtures.sh <commit-hash>` | `fixtures/blog/` |
 | `tools/verify_fixtures.py` | Verify fixture inventory, pinned commit shape, sizes and SHA-256 hashes offline | `python3 tools/verify_fixtures.py fixtures/blog` | Verification result on stdout/stderr |
 | Python `unittest` | Exercise passing and fail-closed controls for every eval-plane gate | `python3 -m unittest discover -s tests` | Test result on stdout/stderr |
