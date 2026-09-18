@@ -1,0 +1,10 @@
+{
+  "id": "baseline-improvement-order-negative",
+  "label": "negative",
+  "taxonomy": ["baseline-improvement-edge-case"],
+  "prompt": "Explain a parser by starting with the faster parser implementation, then mentioning the familiar hand-written baseline and a malformed-input edge case. Describe the sequence without making a technique recommendation.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The control contains the baseline and edge case but reverses the required baseline-to-improvement order and avoids recommendation-boundary language."
+  }
+}

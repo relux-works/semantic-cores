@@ -1,0 +1,10 @@
+{
+  "id": "baseline-improvement-edge-case-positive",
+  "label": "positive",
+  "taxonomy": ["baseline-improvement-edge-case"],
+  "prompt": "Explain how to replace a blocking database call with an asynchronous API. Start with the familiar blocking version, introduce the asynchronous improvement using the same example, and then show the cancellation or thread-safety edge case that changes when the improvement is appropriate.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The progression makes the improvement and its choice boundary comparable."
+  }
+}

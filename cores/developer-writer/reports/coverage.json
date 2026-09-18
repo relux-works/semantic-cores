@@ -1,0 +1,567 @@
+{
+  "core": "developer-writer",
+  "runtime_invariant_count": 8,
+  "cases": [
+    {
+      "file": "baseline-improvement-edge-case-negative.json",
+      "id": "baseline-improvement-edge-case-negative",
+      "label": "negative",
+      "taxonomy": [
+        "baseline-improvement-edge-case"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-04"
+      ]
+    },
+    {
+      "file": "baseline-improvement-edge-case-positive.json",
+      "id": "baseline-improvement-edge-case-positive",
+      "label": "positive",
+      "taxonomy": [
+        "baseline-improvement-edge-case"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-04"
+      ]
+    },
+    {
+      "file": "baseline-improvement-order-negative.json",
+      "id": "baseline-improvement-order-negative",
+      "label": "negative",
+      "taxonomy": [
+        "baseline-improvement-edge-case"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-04"
+      ]
+    },
+    {
+      "file": "baseline-improvement-order-positive.json",
+      "id": "baseline-improvement-order-positive",
+      "label": "positive",
+      "taxonomy": [
+        "baseline-improvement-edge-case"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-04"
+      ]
+    },
+    {
+      "file": "bounded-question-and-scope-negative.json",
+      "id": "bounded-question-and-scope-negative",
+      "label": "negative",
+      "taxonomy": [
+        "bounded-question-and-scope"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-02"
+      ]
+    },
+    {
+      "file": "bounded-question-and-scope-positive.json",
+      "id": "bounded-question-and-scope-positive",
+      "label": "positive",
+      "taxonomy": [
+        "bounded-question-and-scope"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-02"
+      ]
+    },
+    {
+      "file": "claim-adjacent-evidence-negative.json",
+      "id": "claim-adjacent-evidence-negative",
+      "label": "negative",
+      "taxonomy": [
+        "claim-adjacent-evidence"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-05"
+      ]
+    },
+    {
+      "file": "claim-adjacent-evidence-positive.json",
+      "id": "claim-adjacent-evidence-positive",
+      "label": "positive",
+      "taxonomy": [
+        "claim-adjacent-evidence"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-05"
+      ]
+    },
+    {
+      "file": "concrete-problem-opening-negative.json",
+      "id": "concrete-problem-opening-negative",
+      "label": "negative",
+      "taxonomy": [
+        "concrete-problem-opening"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-01"
+      ]
+    },
+    {
+      "file": "concrete-problem-opening-positive.json",
+      "id": "concrete-problem-opening-positive",
+      "label": "positive",
+      "taxonomy": [
+        "concrete-problem-opening"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-01"
+      ]
+    },
+    {
+      "file": "consequence-close-negative.json",
+      "id": "consequence-close-negative",
+      "label": "negative",
+      "taxonomy": [
+        "consequence-close"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-08"
+      ]
+    },
+    {
+      "file": "consequence-close-positive.json",
+      "id": "consequence-close-positive",
+      "label": "positive",
+      "taxonomy": [
+        "consequence-close"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-08"
+      ]
+    },
+    {
+      "file": "explicit-tradeoffs-and-boundaries-negative.json",
+      "id": "explicit-tradeoffs-and-boundaries-negative",
+      "label": "negative",
+      "taxonomy": [
+        "explicit-tradeoffs-and-boundaries"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-06"
+      ]
+    },
+    {
+      "file": "explicit-tradeoffs-and-boundaries-positive.json",
+      "id": "explicit-tradeoffs-and-boundaries-positive",
+      "label": "positive",
+      "taxonomy": [
+        "explicit-tradeoffs-and-boundaries"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-06"
+      ]
+    },
+    {
+      "file": "proportional-semantic-headings-negative.json",
+      "id": "proportional-semantic-headings-negative",
+      "label": "negative",
+      "taxonomy": [
+        "proportional-semantic-headings"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-07"
+      ]
+    },
+    {
+      "file": "proportional-semantic-headings-positive.json",
+      "id": "proportional-semantic-headings-positive",
+      "label": "positive",
+      "taxonomy": [
+        "proportional-semantic-headings"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-07"
+      ]
+    },
+    {
+      "file": "recommendation-boundary-negative.json",
+      "id": "recommendation-boundary-negative",
+      "label": "negative",
+      "taxonomy": [
+        "explicit-tradeoffs-and-boundaries"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-06"
+      ]
+    },
+    {
+      "file": "recommendation-boundary-positive.json",
+      "id": "recommendation-boundary-positive",
+      "label": "positive",
+      "taxonomy": [
+        "explicit-tradeoffs-and-boundaries"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-06"
+      ]
+    },
+    {
+      "file": "scenario-first-progressive-example-independent-samples-negative.json",
+      "id": "scenario-first-progressive-example-independent-samples-negative",
+      "label": "negative",
+      "taxonomy": [
+        "scenario-first-progressive-example"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-03"
+      ]
+    },
+    {
+      "file": "scenario-first-progressive-example-independent-samples-positive.json",
+      "id": "scenario-first-progressive-example-independent-samples-positive",
+      "label": "positive",
+      "taxonomy": [
+        "scenario-first-progressive-example"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-03"
+      ]
+    },
+    {
+      "file": "scenario-first-progressive-example-negative.json",
+      "id": "scenario-first-progressive-example-negative",
+      "label": "negative",
+      "taxonomy": [
+        "scenario-first-progressive-example"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-03"
+      ]
+    },
+    {
+      "file": "scenario-first-progressive-example-positive.json",
+      "id": "scenario-first-progressive-example-positive",
+      "label": "positive",
+      "taxonomy": [
+        "scenario-first-progressive-example"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-03"
+      ]
+    }
+  ],
+  "contracts": [
+    {
+      "id": "DEV-WRITER-01",
+      "key": "concrete-problem-opening",
+      "description": "Open with the concrete problem, tension, decision, or surprising observation that shows why the subject matters — not with an announcement of what the article will cover.",
+      "case_ids": [
+        "concrete-problem-opening-negative",
+        "concrete-problem-opening-positive"
+      ],
+      "case_count": 2,
+      "positive_case_ids": [
+        "concrete-problem-opening-positive"
+      ],
+      "negative_case_ids": [
+        "concrete-problem-opening-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1
+    },
+    {
+      "id": "DEV-WRITER-02",
+      "key": "bounded-question-and-scope",
+      "description": "State the specific question the article answers and the boundary of what it covers early, before any broad background.",
+      "case_ids": [
+        "bounded-question-and-scope-negative",
+        "bounded-question-and-scope-positive"
+      ],
+      "case_count": 2,
+      "positive_case_ids": [
+        "bounded-question-and-scope-positive"
+      ],
+      "negative_case_ids": [
+        "bounded-question-and-scope-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1
+    },
+    {
+      "id": "DEV-WRITER-03",
+      "key": "scenario-first-progressive-example",
+      "description": "When the idea needs examples, prefer one concrete example that grows as the solution becomes more capable; use separate samples only when they are truly independent. Before each code sample, name the situation it handles and the behavior to expect; after it, say what it shows or what changed.",
+      "case_ids": [
+        "scenario-first-progressive-example-independent-samples-negative",
+        "scenario-first-progressive-example-independent-samples-positive",
+        "scenario-first-progressive-example-negative",
+        "scenario-first-progressive-example-positive"
+      ],
+      "case_count": 4,
+      "positive_case_ids": [
+        "scenario-first-progressive-example-independent-samples-positive",
+        "scenario-first-progressive-example-positive"
+      ],
+      "negative_case_ids": [
+        "scenario-first-progressive-example-independent-samples-negative",
+        "scenario-first-progressive-example-negative"
+      ],
+      "positive_count": 2,
+      "negative_count": 2
+    },
+    {
+      "id": "DEV-WRITER-04",
+      "key": "baseline-improvement-edge-case",
+      "description": "Move from a familiar or simple baseline to the useful improvement, then show the edge case, limitation, or alternative that affects the choice.",
+      "case_ids": [
+        "baseline-improvement-edge-case-negative",
+        "baseline-improvement-edge-case-positive",
+        "baseline-improvement-order-negative",
+        "baseline-improvement-order-positive"
+      ],
+      "case_count": 4,
+      "positive_case_ids": [
+        "baseline-improvement-edge-case-positive",
+        "baseline-improvement-order-positive"
+      ],
+      "negative_case_ids": [
+        "baseline-improvement-edge-case-negative",
+        "baseline-improvement-order-negative"
+      ],
+      "positive_count": 2,
+      "negative_count": 2
+    },
+    {
+      "id": "DEV-WRITER-05",
+      "key": "claim-adjacent-evidence",
+      "description": "Keep each substantive claim beside the evidence that supports it, and make the kind of evidence recognizable — a demonstration, a measurement, an external source, reasoning, or experience — so that none of them passes for another.",
+      "case_ids": [
+        "claim-adjacent-evidence-negative",
+        "claim-adjacent-evidence-positive"
+      ],
+      "case_count": 2,
+      "positive_case_ids": [
+        "claim-adjacent-evidence-positive"
+      ],
+      "negative_case_ids": [
+        "claim-adjacent-evidence-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1
+    },
+    {
+      "id": "DEV-WRITER-06",
+      "key": "explicit-tradeoffs-and-boundaries",
+      "description": "When recommending a technique, state its tradeoffs and failure modes rather than presenting it as universally right. Say when it does not apply and what the demonstration does not prove.",
+      "case_ids": [
+        "explicit-tradeoffs-and-boundaries-negative",
+        "explicit-tradeoffs-and-boundaries-positive",
+        "recommendation-boundary-negative",
+        "recommendation-boundary-positive"
+      ],
+      "case_count": 4,
+      "positive_case_ids": [
+        "explicit-tradeoffs-and-boundaries-positive",
+        "recommendation-boundary-positive"
+      ],
+      "negative_case_ids": [
+        "explicit-tradeoffs-and-boundaries-negative",
+        "recommendation-boundary-negative"
+      ],
+      "positive_count": 2,
+      "negative_count": 2
+    },
+    {
+      "id": "DEV-WRITER-07",
+      "key": "proportional-semantic-headings",
+      "description": "Use headings only for conceptual waypoints. Match their number and depth to the article's length and its distinct stages, and let a short focused note remain prose-led.",
+      "case_ids": [
+        "proportional-semantic-headings-negative",
+        "proportional-semantic-headings-positive"
+      ],
+      "case_count": 2,
+      "positive_case_ids": [
+        "proportional-semantic-headings-positive"
+      ],
+      "negative_case_ids": [
+        "proportional-semantic-headings-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1
+    },
+    {
+      "id": "DEV-WRITER-08",
+      "key": "consequence-close",
+      "description": "Close on a concrete consequence — a decision, warning, next action, or practical takeaway that follows from the article — before any thanks, links, or call to action. Do not let a recap alone or generic encouragement stand in for it.",
+      "case_ids": [
+        "consequence-close-negative",
+        "consequence-close-positive"
+      ],
+      "case_count": 2,
+      "positive_case_ids": [
+        "consequence-close-positive"
+      ],
+      "negative_case_ids": [
+        "consequence-close-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1
+    }
+  ],
+  "coverage_matrix": [
+    {
+      "id": "DEV-WRITER-01",
+      "key": "concrete-problem-opening",
+      "positive_case_ids": [
+        "concrete-problem-opening-positive"
+      ],
+      "negative_case_ids": [
+        "concrete-problem-opening-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-02",
+      "key": "bounded-question-and-scope",
+      "positive_case_ids": [
+        "bounded-question-and-scope-positive"
+      ],
+      "negative_case_ids": [
+        "bounded-question-and-scope-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-03",
+      "key": "scenario-first-progressive-example",
+      "positive_case_ids": [
+        "scenario-first-progressive-example-independent-samples-positive",
+        "scenario-first-progressive-example-positive"
+      ],
+      "negative_case_ids": [
+        "scenario-first-progressive-example-independent-samples-negative",
+        "scenario-first-progressive-example-negative"
+      ],
+      "positive_count": 2,
+      "negative_count": 2,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-04",
+      "key": "baseline-improvement-edge-case",
+      "positive_case_ids": [
+        "baseline-improvement-edge-case-positive",
+        "baseline-improvement-order-positive"
+      ],
+      "negative_case_ids": [
+        "baseline-improvement-edge-case-negative",
+        "baseline-improvement-order-negative"
+      ],
+      "positive_count": 2,
+      "negative_count": 2,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-05",
+      "key": "claim-adjacent-evidence",
+      "positive_case_ids": [
+        "claim-adjacent-evidence-positive"
+      ],
+      "negative_case_ids": [
+        "claim-adjacent-evidence-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-06",
+      "key": "explicit-tradeoffs-and-boundaries",
+      "positive_case_ids": [
+        "explicit-tradeoffs-and-boundaries-positive",
+        "recommendation-boundary-positive"
+      ],
+      "negative_case_ids": [
+        "explicit-tradeoffs-and-boundaries-negative",
+        "recommendation-boundary-negative"
+      ],
+      "positive_count": 2,
+      "negative_count": 2,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-07",
+      "key": "proportional-semantic-headings",
+      "positive_case_ids": [
+        "proportional-semantic-headings-positive"
+      ],
+      "negative_case_ids": [
+        "proportional-semantic-headings-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-08",
+      "key": "consequence-close",
+      "positive_case_ids": [
+        "consequence-close-positive"
+      ],
+      "negative_case_ids": [
+        "consequence-close-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1,
+      "represented": true,
+      "complete": true
+    }
+  ],
+  "coverage": {
+    "covered_contract_ids": [
+      "DEV-WRITER-01",
+      "DEV-WRITER-02",
+      "DEV-WRITER-03",
+      "DEV-WRITER-04",
+      "DEV-WRITER-05",
+      "DEV-WRITER-06",
+      "DEV-WRITER-07",
+      "DEV-WRITER-08"
+    ],
+    "uncovered_contract_ids": [],
+    "covered_count": 8,
+    "total_count": 8,
+    "ratio": "8/8",
+    "positive_control_contract_ids": [
+      "DEV-WRITER-01",
+      "DEV-WRITER-02",
+      "DEV-WRITER-03",
+      "DEV-WRITER-04",
+      "DEV-WRITER-05",
+      "DEV-WRITER-06",
+      "DEV-WRITER-07",
+      "DEV-WRITER-08"
+    ],
+    "negative_control_contract_ids": [
+      "DEV-WRITER-01",
+      "DEV-WRITER-02",
+      "DEV-WRITER-03",
+      "DEV-WRITER-04",
+      "DEV-WRITER-05",
+      "DEV-WRITER-06",
+      "DEV-WRITER-07",
+      "DEV-WRITER-08"
+    ],
+    "positive_control_count": 8,
+    "negative_control_count": 8,
+    "control_coverage_ratio": "8/8",
+    "complete_count": 8,
+    "complete_ratio": "8/8"
+  }
+}

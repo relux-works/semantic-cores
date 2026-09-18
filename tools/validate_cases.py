@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate eval case files without resolving their taxonomy keys."""
+"""Validate labelled eval case files without resolving their taxonomy keys."""
 
 from __future__ import annotations
 

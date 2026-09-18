@@ -1,0 +1,10 @@
+{
+  "id": "proportional-semantic-headings-positive",
+  "label": "positive",
+  "taxonomy": ["proportional-semantic-headings"],
+  "prompt": "Write a focused note explaining one compiler error and its compatibility fix. Use at most the one or two headings that mark conceptual waypoints, and let the short sequence remain prose-led rather than adding a template skeleton or a heading for every paragraph.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The headings expose real structure without imposing a template on a short note."
+  }
+}
