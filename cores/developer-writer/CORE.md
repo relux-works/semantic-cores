@@ -15,3 +15,5 @@
 7. Use headings only for conceptual waypoints. Match their number and depth to the article's length and its distinct stages, and let a short focused note remain prose-led.
 
 8. Close on a concrete consequence — a decision, warning, next action, or practical takeaway that follows from the article — before any thanks, links, or call to action. Do not let a recap alone or generic encouragement stand in for it.
+
+9. Write in the article's language. Use a word from another language only when it is the canonical term in that domain, a named identifier or proper name, or part of a quotation that must stay verbatim; otherwise prefer the target-language term, even when the foreign word came to mind first.

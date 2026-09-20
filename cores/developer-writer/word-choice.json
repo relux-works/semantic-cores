@@ -1,0 +1,71 @@
+{
+  "names": [
+    "Android",
+    "Anthropic",
+    "Apple",
+    "Claude",
+    "Codex",
+    "Docker",
+    "Git",
+    "GitHub",
+    "GitLab",
+    "Go",
+    "Google",
+    "Kotlin",
+    "Kubernetes",
+    "Linux",
+    "Markdown",
+    "Microsoft",
+    "Python",
+    "Rust",
+    "Swift",
+    "Windows",
+    "Xcode"
+  ],
+  "languages": {
+    "en": {
+      "canonical": []
+    },
+    "ru": {
+      "canonical": [
+        "AI",
+        "API",
+        "CD",
+        "CI",
+        "CLI",
+        "CPU",
+        "CSS",
+        "DNS",
+        "GPU",
+        "HTML",
+        "HTTP",
+        "HTTPS",
+        "ID",
+        "IDE",
+        "JSON",
+        "JWT",
+        "LLM",
+        "merge request",
+        "ML",
+        "open source",
+        "OS",
+        "PR",
+        "pull request",
+        "RAM",
+        "README",
+        "REST",
+        "SDK",
+        "SQL",
+        "SSH",
+        "TCP",
+        "TLS",
+        "UDP",
+        "UI",
+        "URL",
+        "UX",
+        "XML",
+        "YAML"
+      ]
+    }
+  }
+}

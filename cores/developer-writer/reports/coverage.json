@@ -1,6 +1,6 @@
 {
   "core": "developer-writer",
-  "runtime_invariant_count": 8,
+  "runtime_invariant_count": 9,
   "cases": [
     {
       "file": "baseline-improvement-edge-case-negative.json",
@@ -243,6 +243,28 @@
       "contract_ids": [
         "DEV-WRITER-03"
       ]
+    },
+    {
+      "file": "target-language-word-choice-negative.json",
+      "id": "target-language-word-choice-negative",
+      "label": "negative",
+      "taxonomy": [
+        "target-language-word-choice"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-09"
+      ]
+    },
+    {
+      "file": "target-language-word-choice-positive.json",
+      "id": "target-language-word-choice-positive",
+      "label": "positive",
+      "taxonomy": [
+        "target-language-word-choice"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-09"
+      ]
     }
   ],
   "contracts": [
@@ -401,6 +423,24 @@
       ],
       "positive_count": 1,
       "negative_count": 1
+    },
+    {
+      "id": "DEV-WRITER-09",
+      "key": "target-language-word-choice",
+      "description": "Write in the article's language. Use a word from another language only when it is the canonical term in that domain, a named identifier or proper name, or part of a quotation that must stay verbatim; otherwise prefer the target-language term, even when the foreign word came to mind first.",
+      "case_ids": [
+        "target-language-word-choice-negative",
+        "target-language-word-choice-positive"
+      ],
+      "case_count": 2,
+      "positive_case_ids": [
+        "target-language-word-choice-positive"
+      ],
+      "negative_case_ids": [
+        "target-language-word-choice-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1
     }
   ],
   "coverage_matrix": [
@@ -521,6 +561,20 @@
       "negative_count": 1,
       "represented": true,
       "complete": true
+    },
+    {
+      "id": "DEV-WRITER-09",
+      "key": "target-language-word-choice",
+      "positive_case_ids": [
+        "target-language-word-choice-positive"
+      ],
+      "negative_case_ids": [
+        "target-language-word-choice-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1,
+      "represented": true,
+      "complete": true
     }
   ],
   "coverage": {
@@ -532,12 +586,13 @@
       "DEV-WRITER-05",
       "DEV-WRITER-06",
       "DEV-WRITER-07",
-      "DEV-WRITER-08"
+      "DEV-WRITER-08",
+      "DEV-WRITER-09"
     ],
     "uncovered_contract_ids": [],
-    "covered_count": 8,
-    "total_count": 8,
-    "ratio": "8/8",
+    "covered_count": 9,
+    "total_count": 9,
+    "ratio": "9/9",
     "positive_control_contract_ids": [
       "DEV-WRITER-01",
       "DEV-WRITER-02",
@@ -546,7 +601,8 @@
       "DEV-WRITER-05",
       "DEV-WRITER-06",
       "DEV-WRITER-07",
-      "DEV-WRITER-08"
+      "DEV-WRITER-08",
+      "DEV-WRITER-09"
     ],
     "negative_control_contract_ids": [
       "DEV-WRITER-01",
@@ -556,12 +612,13 @@
       "DEV-WRITER-05",
       "DEV-WRITER-06",
       "DEV-WRITER-07",
-      "DEV-WRITER-08"
+      "DEV-WRITER-08",
+      "DEV-WRITER-09"
     ],
-    "positive_control_count": 8,
-    "negative_control_count": 8,
-    "control_coverage_ratio": "8/8",
-    "complete_count": 8,
-    "complete_ratio": "8/8"
+    "positive_control_count": 9,
+    "negative_control_count": 9,
+    "control_coverage_ratio": "9/9",
+    "complete_count": 9,
+    "complete_ratio": "9/9"
   }
 }

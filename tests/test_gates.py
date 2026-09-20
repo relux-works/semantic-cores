@@ -20,7 +20,10 @@ VALID_CASES = VALID_CORE / "cases"
 VALID_MANIFEST_ROOT = FIXTURE_ROOT / "manifest-corpus"
 PRODUCTION_CORE = REPOSITORY_ROOT / "cores" / "developer-writer"
 PRODUCTION_CASES = PRODUCTION_CORE / "cases"
-MUTATED_SUITE_TEST_COUNT = 38
+WORD_CHOICE_FIXTURES = FIXTURE_ROOT / "word-choice"
+RU_CANONICAL_TEXT = WORD_CHOICE_FIXTURES / "ru-canonical.md"
+RU_GRATUITOUS_TEXT = WORD_CHOICE_FIXTURES / "ru-gratuitous.md"
+MUTATED_SUITE_TEST_COUNT = 64
 
 EVAL_METADATA_SAMPLES = {
     "taxonomy": "Taxonomy: eval-only",
@@ -76,6 +79,7 @@ def run_mutated_suite(
                 "tests.test_gates.RuntimePlaneGateTests",
                 "tests.test_gates.ResolverTests",
                 "tests.test_gates.CaseValidatorTests",
+                "tests.test_gates.WordChoiceGateTests",
                 "tests.test_gates.FixtureVerifierTests",
             ],
             cwd=mutant_root,
@@ -248,7 +252,7 @@ class ResolverTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
-        self.assertEqual(report["runtime_invariant_count"], 8)
+        self.assertEqual(report["runtime_invariant_count"], 9)
 
     # Negative control: a missing control cannot be silently reported as covered.
     def test_missing_control_fails_with_named_error(self) -> None:
@@ -354,7 +358,7 @@ class ResolverTests(unittest.TestCase):
             taxonomy = json.loads(taxonomy_path.read_text(encoding="utf-8"))
             taxonomy.append(
                 {
-                    "id": "DEV-WRITER-09",
+                    "id": "DEV-WRITER-10",
                     "key": "extra-entry",
                     "description": "An extra invariant that must be refused.",
                 }
@@ -559,7 +563,7 @@ class CaseValidatorTests(unittest.TestCase):
     def test_production_cases_pass_production_validator(self) -> None:
         result = run_tool("validate_cases.py", PRODUCTION_CASES)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("OK: validated 22 case files", result.stdout)
+        self.assertIn("OK: validated 24 case files", result.stdout)
 
     # Negative control: required fields cannot be omitted.
     def test_missing_required_field_fails_with_named_error(self) -> None:
@@ -613,6 +617,509 @@ class CaseValidatorTests(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("INVALID_CASE_LABEL", result.stderr)
+
+
+def write_word_choice_text(directory: Path, body: str) -> Path:
+    """Write one Russian test text and return its path."""
+
+    path = directory / "text.md"
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+def run_word_choice(text: Path, language: str = "ru", core: Path = PRODUCTION_CORE, *extra: str):
+    return run_tool("gate_word_choice.py", text, "--language", language, "--core", core, *extra)
+
+
+class WordChoiceGateTests(unittest.TestCase):
+    # Positive control: approved canonical terms, a listed name, identifiers by shape,
+    # code, links, front matter and a blockquoted quotation all pass with measured counts.
+    def test_canonical_terms_pass_production_gate(self) -> None:
+        result = run_word_choice(RU_CANONICAL_TEXT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("OK: word choice clean", result.stdout)
+        self.assertIn(
+            "foreign words 6: canonical 3, names 1, identifiers 2, violations 0", result.stdout
+        )
+
+    # Positive control: the JSON report carries the same measured ratio as the text summary.
+    def test_json_report_carries_measured_counts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Мы открыли pull request, обновили API и описали версию v2 на GitHub.\n",
+            )
+            result = run_word_choice(text, "ru", PRODUCTION_CORE, "--format", "json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["language"], "ru")
+        self.assertEqual(report["foreign_words"], 4)
+        self.assertEqual(report["canonical"], 2)
+        self.assertEqual(report["names"], 1)
+        self.assertEqual(report["identifiers"], 1)
+        self.assertEqual(report["violation_count"], 0)
+        self.assertGreater(report["target_letters"] * 2, report["total_letters"])
+
+    # Negative control: known gratuitous English words in Russian prose fail with a
+    # named violation per word and a located position, and a hyphenated compound
+    # does not hide its foreign half.
+    def test_gratuitous_english_fails_with_named_violation(self) -> None:
+        result = run_word_choice(RU_GRATUITOUS_TEXT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FOREIGN_WORD_NOT_CANONICAL", result.stderr)
+        self.assertRegex(result.stderr, r"ru-gratuitous\.md:4:12: 'rewrite'")
+        self.assertRegex(result.stderr, r"ru-gratuitous\.md:4:41: 'evidence'")
+        self.assertRegex(result.stderr, r"ru-gratuitous\.md:5:4: 'review'")
+        self.assertRegex(result.stderr, r"ru-gratuitous\.md:6:11: 'runtime'")
+        self.assertRegex(result.stderr, r"ru-gratuitous\.md:8:70: 'evidence'")
+        self.assertIn("canonical 1, names 0, identifiers 0, violations 5", result.stderr)
+        self.assertNotIn("OK:", result.stdout)
+
+    # Negative control: a masked canonical entry admits only the whole entry; one
+    # word of the phrase (`pull`) or one piece of the term (`wi` of `Wi-Fi`)
+    # alone is still a violation.
+    def test_partial_canonical_phrase_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            core = root / "core"
+            core.mkdir()
+            policy = json.loads((PRODUCTION_CORE / "word-choice.json").read_text(encoding="utf-8"))
+            policy["languages"]["ru"]["canonical"].append("Wi-Fi")
+            write_json(core / "word-choice.json", policy)
+            text = write_word_choice_text(
+                root,
+                "Мы открыли pull request утром, а вечером сделали ещё один pull и wi.\n",
+            )
+            result = run_word_choice(text, "ru", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"text\.md:1:59: 'pull'")
+        self.assertRegex(result.stderr, r"text\.md:1:66: 'wi'")
+        self.assertIn("foreign words 3: canonical 1, names 0, identifiers 0, violations 2", result.stderr)
+
+    # Negative control: capitalization is not a proper-name claim; an unlisted
+    # capitalized word fails while a listed name passes in the same text.
+    def test_unlisted_capitalized_word_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Мы собрали Evidence из логов и открыли задачу в GitHub.\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"text\.md:1:12: 'Evidence'")
+        self.assertIn("foreign words 2: canonical 0, names 1, identifiers 0, violations 1", result.stderr)
+
+    # Negative control: an unlisted all-caps word is not an identifier by shape; only
+    # a listed acronym passes in the same sentence.
+    def test_unlisted_acronym_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Сделаем это ASAP, как договорились в PR.\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"text\.md:1:13: 'ASAP'")
+        self.assertIn("foreign words 2: canonical 1, names 0, identifiers 0, violations 1", result.stderr)
+
+    # Negative control: inline quotation marks are not a quotation exemption; only a
+    # blockquote is, so the same word passes blockquoted and fails inline.
+    def test_inline_quotes_do_not_exempt_foreign_words(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            inline = write_word_choice_text(
+                directory, "Дежурный написал «we rolled back» и закрыл инцидент.\n"
+            )
+            inline_result = run_word_choice(inline)
+            blockquoted = write_word_choice_text(
+                directory,
+                "Дежурный написал запись и закрыл инцидент:\n\n> we rolled back\n",
+            )
+            blockquoted_result = run_word_choice(blockquoted)
+
+        self.assertNotEqual(inline_result.returncode, 0)
+        self.assertRegex(inline_result.stderr, r"'we'")
+        self.assertRegex(inline_result.stderr, r"'rolled'")
+        self.assertRegex(inline_result.stderr, r"'back'")
+        self.assertEqual(blockquoted_result.returncode, 0, blockquoted_result.stderr)
+        self.assertIn("foreign words 0", blockquoted_result.stdout)
+
+    # Positive and negative control in one pair: a word inside a code span is not
+    # prose, the same word outside it is a violation.
+    def test_code_span_is_not_prose_but_the_same_word_outside_is(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            in_code = write_word_choice_text(
+                directory, "Команда `deploy` выкатывает сборку на сервер.\n"
+            )
+            in_code_result = run_word_choice(in_code)
+            in_prose = write_word_choice_text(
+                directory, "Команда deploy выкатывает сборку на сервер.\n"
+            )
+            in_prose_result = run_word_choice(in_prose)
+
+        self.assertEqual(in_code_result.returncode, 0, in_code_result.stderr)
+        self.assertIn("foreign words 0", in_code_result.stdout)
+        self.assertNotEqual(in_prose_result.returncode, 0)
+        self.assertRegex(in_prose_result.stderr, r"text\.md:1:9: 'deploy'")
+
+    # Negative control: a text that is not written in the requested language is
+    # refused instead of reported clean; "nothing this checker sees" is not "clean".
+    def test_wrong_language_is_refused_not_reported_clean(self) -> None:
+        result = run_word_choice(RU_GRATUITOUS_TEXT, "en")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("TARGET_SCRIPT_NOT_DOMINANT", result.stderr)
+        self.assertRegex(result.stderr, r"only \d+/\d+ prose letters are LATIN")
+        self.assertNotIn("OK:", result.stdout)
+
+    # Negative control: a text with no prose letters cannot be reported clean.
+    def test_empty_prose_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory), "```\ndeploy now\n```\n\n> only a quote\n"
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("PROSE_EMPTY", result.stderr)
+
+    # Negative control: an unsupported language and a language without a policy
+    # section are both named refusals, never an empty allowlist.
+    def test_unsupported_or_unlisted_language_is_refused(self) -> None:
+        unsupported = run_word_choice(RU_CANONICAL_TEXT, "xx")
+        self.assertNotEqual(unsupported.returncode, 0)
+        self.assertIn("LANGUAGE_UNSUPPORTED", unsupported.stderr)
+
+        unlisted = run_word_choice(RU_CANONICAL_TEXT, "hy")
+        self.assertNotEqual(unlisted.returncode, 0)
+        self.assertIn("LANGUAGE_NOT_IN_POLICY", unlisted.stderr)
+
+    # Negative control: a missing policy file is a read failure, not an absence of rules.
+    def test_missing_policy_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "core"
+            core.mkdir()
+            result = run_word_choice(RU_CANONICAL_TEXT, "ru", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("POLICY_MISSING", result.stderr)
+
+    # Negative control: a canonical entry written in the target script would exempt
+    # native words, so the policy is refused before any text is judged.
+    def test_target_script_canonical_entry_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "core"
+            core.mkdir()
+            policy = json.loads((PRODUCTION_CORE / "word-choice.json").read_text(encoding="utf-8"))
+            policy["languages"]["ru"]["canonical"].append("релиз")
+            write_json(core / "word-choice.json", policy)
+            result = run_word_choice(RU_CANONICAL_TEXT, "ru", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("POLICY_INVALID", result.stderr)
+        self.assertIn("'релиз'", result.stderr)
+
+    # Negative control: a duplicate exemption differing only by case is refused.
+    def test_duplicate_policy_entry_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "core"
+            core.mkdir()
+            policy = json.loads((PRODUCTION_CORE / "word-choice.json").read_text(encoding="utf-8"))
+            policy["names"].append("github")
+            write_json(core / "word-choice.json", policy)
+            result = run_word_choice(RU_CANONICAL_TEXT, "ru", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("POLICY_INVALID", result.stderr)
+        self.assertIn("duplicates", result.stderr)
+
+    # Negative control: a fence that is never closed would blank the rest of the
+    # file, so it is a named refusal naming the opening line, never "clean"; the
+    # same text with the fence closed passes.
+    def test_unclosed_fence_is_refused_not_reported_clean(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            unclosed = write_word_choice_text(
+                directory,
+                "Мы сделали откат после сбоя и восстановили сервис.\n\n```\nlog line\n\n"
+                "и дальше evidence review rewrite без закрытия\n",
+            )
+            unclosed_result = run_word_choice(unclosed)
+            closed = write_word_choice_text(
+                directory,
+                "Мы сделали откат после сбоя и восстановили сервис.\n\n```\nlog line\n```\n\n"
+                "и дальше без закрытия\n",
+            )
+            closed_result = run_word_choice(closed)
+
+        self.assertNotEqual(unclosed_result.returncode, 0)
+        self.assertIn("FENCE_UNCLOSED", unclosed_result.stderr)
+        self.assertIn("opened on line 3", unclosed_result.stderr)
+        self.assertNotIn("OK:", unclosed_result.stdout)
+        self.assertEqual(closed_result.returncode, 0, closed_result.stderr)
+        self.assertIn("foreign words 0", closed_result.stdout)
+
+    # Class-level regression (CR rev1 F2, rev2 F6/F7, rev3 F10c/F10d/F10e): prose
+    # punctuation around or between plain foreign words is never an identifier
+    # claim.  One text carries every shape the gate has admitted so far — "/", "+"
+    # and "." joiners; "_x_", "__x__" and "___x___" emphasis, emphasis around a
+    # joined token and emphasis inside a hyphen compound; each joiner followed by
+    # a hyphenated target-script suffix; a "."-joined target-script "extension"
+    # (evidence.логи); an inner "_" next to a target-script part (evidence_логи,
+    # _evidence_логи); and a target-script capital inside a foreign word
+    # (evidenceЛоги, judged by its foreign run) — with the expected located
+    # violation per word, while a file name, two paths, an inner-underscore
+    # identifier and the inflected canonical APIом in the same text stay admitted.
+    def test_prose_punctuation_is_not_an_identifier_claim(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "После выкладки новой версии сервис перестал отвечать на запросы старых клиентов, "
+                "и мы долго разбирались в причинах сбоя.\n"
+                "Мы описали в документации файл SKILL.md, каталог cores/developer-writer, "
+                "сценарий tools/gate_word_choice.py и счётчик n_prompts, а потом\n"
+                "сделанный review/rewrite обработчика и собранный evidence+review из логов "
+                "отложили до review.rewrite,\n"
+                "собрали _evidence_ из логов, отправили на __review__ после ___rewrite___, "
+                "сделали _review/rewrite_ и evidence-_review_,\n"
+                "а review/rewrite-обработчика, evidence+review-логи и review.rewrite-план "
+                "оставили на потом,\n"
+                "собрали evidence.логи и review.код, отправили evidence_логи и _evidence_логи, "
+                "а evidenceЛоги и APIом описали.\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        expected = [
+            (3, 11, "review"), (3, 18, "rewrite"),
+            (3, 50, "evidence"), (3, 59, "review"),
+            (3, 87, "review"), (3, 94, "rewrite"),
+            (4, 10, "evidence"), (4, 45, "review"), (4, 63, "rewrite"),
+            (4, 84, "review"), (4, 91, "rewrite"),
+            (4, 102, "evidence"), (4, 112, "review"),
+            (5, 3, "review"), (5, 10, "rewrite"),
+            (5, 31, "evidence"), (5, 40, "review"),
+            (5, 54, "review"), (5, 61, "rewrite"),
+            (6, 9, "evidence"), (6, 25, "review"),
+            (6, 47, "evidence"), (6, 64, "evidence"),
+            (6, 81, "evidence"),
+        ]
+        located = re.findall(r"text\.md:(\d+):(\d+): '(\w+)'", result.stderr)
+        self.assertEqual([(int(line), int(column), word) for line, column, word in located], expected)
+        self.assertIn("foreign words 29: canonical 1, names 0, identifiers 4, violations 24", result.stderr)
+
+    # Positive control: paths with an underscore or hyphen, a file name with an
+    # extension, and a dotted abbreviation are identifiers by shape and pass.
+    def test_paths_and_dotted_abbreviations_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Мы описали в документации файл SKILL.md, каталог cores/developer-writer и\n"
+                "сценарий tools/gate_word_choice.py, e.g. так, чтобы всем было понятно.\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("foreign words 4: canonical 0, names 0, identifiers 4, violations 0", result.stdout)
+
+    # Negative control: a listed name is matched exactly as listed, so lowercase
+    # homographs of names (go, swift, git) are violations while the listed
+    # capitalized name in the same text passes.
+    def test_lowercase_name_homographs_fail_while_listed_name_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Давай go в прод: там swift откат, а git тоже работает, как и задача в GitHub.\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"text\.md:1:7: 'go'")
+        self.assertRegex(result.stderr, r"text\.md:1:22: 'swift'")
+        self.assertRegex(result.stderr, r"text\.md:1:37: 'git'")
+        self.assertIn("foreign words 4: canonical 0, names 1, identifiers 0, violations 3", result.stderr)
+
+    # Positive and negative control in one pair: an HTML comment is not prose, the
+    # same words outside the comment are violations.
+    def test_html_comment_is_not_prose_but_the_same_words_outside_are(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            in_comment = write_word_choice_text(
+                directory, "Мы сделали откат после сбоя и восстановили сервис. <!-- evidence review -->\n"
+            )
+            in_comment_result = run_word_choice(in_comment)
+            in_prose = write_word_choice_text(
+                directory, "Мы сделали откат после сбоя и восстановили сервис. evidence review\n"
+            )
+            in_prose_result = run_word_choice(in_prose)
+
+        self.assertEqual(in_comment_result.returncode, 0, in_comment_result.stderr)
+        self.assertIn("foreign words 0", in_comment_result.stdout)
+        self.assertNotEqual(in_prose_result.returncode, 0)
+        self.assertRegex(in_prose_result.stderr, r"text\.md:1:52: 'evidence'")
+        self.assertRegex(in_prose_result.stderr, r"text\.md:1:61: 'review'")
+
+    # Negative control: an HTML comment that is never closed does not blank the
+    # rest of the file; the prose after it is still judged and its violations located.
+    def test_unclosed_html_comment_does_not_hide_later_prose(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Мы сделали откат после сбоя и восстановили сервис.\n<!-- незакрытый комментарий\n"
+                "и дальше evidence review без закрытия\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"text\.md:3:10: 'evidence'")
+        self.assertRegex(result.stderr, r"text\.md:3:19: 'review'")
+        self.assertIn("violations 2", result.stderr)
+
+    # Negative and positive control in one pair: a leading "---" followed by prose
+    # is a thematic break, so the prose up to the next "---" is judged, while a
+    # leading "---" block that opens with a "key:" line is front matter and is not
+    # judged whatever its values hold.
+    def test_leading_thematic_break_is_not_front_matter(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            thematic = write_word_choice_text(
+                directory,
+                "---\n\nМы собрали evidence из логов и отправили изменения на review.\n\n---\n\n"
+                "После выкладки сервис снова отвечал стабильно.\n",
+            )
+            thematic_result = run_word_choice(thematic)
+            front_matter = write_word_choice_text(
+                directory,
+                "---\ntitle: \"evidence review\"\ntags:\n  - rewrite\n---\n\n"
+                "После выкладки сервис снова отвечал стабильно.\n",
+            )
+            front_matter_result = run_word_choice(front_matter)
+
+        self.assertNotEqual(thematic_result.returncode, 0)
+        self.assertRegex(thematic_result.stderr, r"text\.md:3:12: 'evidence'")
+        self.assertRegex(thematic_result.stderr, r"text\.md:3:55: 'review'")
+        self.assertIn("violations 2", thematic_result.stderr)
+        self.assertEqual(front_matter_result.returncode, 0, front_matter_result.stderr)
+        self.assertIn("foreign words 0", front_matter_result.stdout)
+
+    # Negative control: "](...)" with whitespace inside is not a link destination
+    # and its words are prose, while a real destination with a quoted title in
+    # the same text is not judged.
+    def test_link_destination_with_spaces_is_prose(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Мы собрали [логи](evidence review rewrite) вчера и описали их\n"
+                "в [документации](https://example.com/docs \"evidence title\") для коллег.\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"text\.md:1:19: 'evidence'")
+        self.assertRegex(result.stderr, r"text\.md:1:28: 'review'")
+        self.assertRegex(result.stderr, r"text\.md:1:35: 'rewrite'")
+        self.assertIn("foreign words 3: canonical 0, names 0, identifiers 0, violations 3", result.stderr)
+
+    # Negative control: every apostrophe part of a token is a word of its own, so a
+    # canonical term or a listed name does not carry the word glued after it; a
+    # single-letter clitic ("'s") in the same text is not judged.
+    def test_apostrophe_parts_are_judged_as_words(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Мы собрали API'evidence из логов, отправили на GitHub'review и учли API's ограничения.\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"text\.md:1:16: 'evidence'")
+        self.assertRegex(result.stderr, r"text\.md:1:55: 'review'")
+        self.assertIn("foreign words 5: canonical 2, names 1, identifiers 0, violations 2", result.stderr)
+
+    # Negative control: a "<...>" run that is not tag syntax (prose after the tag
+    # name) is judged as prose, while a real tag with an attribute in the same text
+    # is not.
+    def test_angle_run_with_prose_is_not_a_tag(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            text = write_word_choice_text(
+                Path(temporary_directory),
+                "Мы собрали <span class=\"evidence\">данные</span> и "
+                "<evidence review rewrite — вот такие данные> из логов.\n",
+            )
+            result = run_word_choice(text)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"text\.md:1:52: 'evidence'")
+        self.assertRegex(result.stderr, r"text\.md:1:61: 'review'")
+        self.assertRegex(result.stderr, r"text\.md:1:68: 'rewrite'")
+        self.assertIn("foreign words 3: canonical 0, names 0, identifiers 0, violations 3", result.stderr)
+
+    # Positive control and negative control in one pair: a listed term or name
+    # that is not letters only (Wi-Fi, C#, C++, .NET, e-mail, front-end,
+    # Objective-C, Rolls-Royce, Visual Studio) is matched whole before
+    # tokenisation and counted as canonical or name; in the sibling text the
+    # name case variant `visual studio` is two located violations, while
+    # `wi-fi` (canonical, case-insensitive) and `Wi-Fi-роутер` (whole term
+    # before a target-script suffix) are admitted.  The piece `wi` alone is
+    # the substring control in test_partial_canonical_phrase_fails.
+    def test_listed_terms_with_punctuation_match_whole_and_not_by_substring(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            core = root / "core"
+            core.mkdir()
+            policy = json.loads((PRODUCTION_CORE / "word-choice.json").read_text(encoding="utf-8"))
+            policy["languages"]["ru"]["canonical"] += ["Wi-Fi", "C#", "C++", ".NET", "e-mail", "front-end"]
+            policy["names"] += ["Objective-C", "Rolls-Royce", "Visual Studio"]
+            write_json(core / "word-choice.json", policy)
+            listed = write_word_choice_text(
+                root,
+                "После выкладки новой версии сервис перестал отвечать на запросы старых клиентов, "
+                "и мы долго разбирались в причинах сбоя.\n"
+                "Мы подключились по Wi-Fi, переписали сервис на C# и C++, собрали .NET, "
+                "отправили e-mail и обновили front-end, а Objective-C, Rolls-Royce и Visual Studio "
+                "упомянули.\n",
+            )
+            listed_result = run_word_choice(listed, "ru", core)
+            variants = write_word_choice_text(
+                root,
+                "После выкладки новой версии сервис перестал отвечать на запросы старых клиентов, "
+                "и мы долго разбирались в причинах сбоя.\n"
+                "Мы подключились по wi-fi, открыли visual studio, и Wi-Fi-роутер работал.\n",
+            )
+            variants_result = run_word_choice(variants, "ru", core)
+
+        self.assertEqual(listed_result.returncode, 0, listed_result.stderr)
+        self.assertIn(
+            "foreign words 9: canonical 6, names 3, identifiers 0, violations 0", listed_result.stdout
+        )
+        self.assertNotEqual(variants_result.returncode, 0)
+        expected = [(2, 35, "visual"), (2, 42, "studio")]
+        located = re.findall(r"text\.md:(\d+):(\d+): '(\w+)'", variants_result.stderr)
+        self.assertEqual([(int(line), int(column), word) for line, column, word in located], expected)
+        self.assertIn(
+            "foreign words 4: canonical 2, names 0, identifiers 0, violations 2", variants_result.stderr
+        )
+
+    # Negative control: a policy entry holding a character no prose token can
+    # hold (a backtick) can never be matched, so it is refused at load by name
+    # instead of becoming a silent absence.
+    def test_policy_entry_with_unmatchable_characters_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "core"
+            core.mkdir()
+            policy = json.loads((PRODUCTION_CORE / "word-choice.json").read_text(encoding="utf-8"))
+            policy["names"].append("Rolls`Royce")
+            write_json(core / "word-choice.json", policy)
+            result = run_word_choice(RU_CANONICAL_TEXT, "ru", core)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("POLICY_INVALID", result.stderr)
+        self.assertIn("'Rolls`Royce'", result.stderr)
+        self.assertIn("cannot match", result.stderr)
 
 
 class NarrowingMutantTests(unittest.TestCase):
@@ -746,6 +1253,298 @@ class NarrowingMutantTests(unittest.TestCase):
             result,
             "test_same_size_tamper_fails_with_named_hash_error",
         )
+
+    # Narrowing mutant: a canonical word admits any word it contains, so 'pull' passes on 'pull request'.
+    def test_partial_phrase_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if folded in policy.canonical_words:",
+            "if any(folded in entry for entry, kind in policy.masks if kind == 'canonical') or folded in policy.canonical_words:",
+        )
+        self.assert_only_named_failure(result, "test_partial_canonical_phrase_fails")
+
+    # Narrowing mutant: a title-case word is treated as a proper name without being listed.
+    def test_capitalized_word_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "elif _is_camel_case(part):",
+            "elif _is_camel_case(part) or (part[:1].isupper() and part[1:].islower()):",
+        )
+        self.assert_only_named_failure(result, "test_unlisted_capitalized_word_fails")
+
+    # Narrowing mutant: the identifier-shape check admits any word with an uppercase letter after the first, so all-caps words pass.
+    def test_acronym_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "return any(character.islower() for character in part) and any(",
+            "return any(",
+        )
+        self.assert_only_named_failure(result, "test_unlisted_acronym_fails")
+
+    # Narrowing mutant: inline guillemets become a quotation exemption alongside blockquotes.
+    def test_inline_quote_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "    text = _HTML_TAG_RE.sub(_blank, text)\n    return text",
+            "    text = _HTML_TAG_RE.sub(_blank, text)\n"
+            "    text = re.sub(r\"«[^»\\n]*»\", _blank, text)\n    return text",
+        )
+        self.assert_only_named_failure(result, "test_inline_quotes_do_not_exempt_foreign_words")
+
+    # Narrowing mutant: the target-script dominance refusal admits any non-empty target share.
+    def test_wrong_language_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if target_letters * 2 <= total_letters:",
+            "if target_letters == 0:",
+        )
+        self.assert_only_named_failure(result, "test_wrong_language_is_refused_not_reported_clean")
+
+    # Narrowing mutant: a hyphen counts as an identifier marker, so a foreign-only
+    # compound (evidence-_review_) is admitted whole; a compound with a target-script
+    # half is split before the marker check and stays covered either way.
+    def test_hyphenated_compound_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            '_IDENTIFIER_MARKERS = frozenset("_#@")',
+            '_IDENTIFIER_MARKERS = frozenset("_#@-")',
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    # Narrowing mutant: a line that carries a URL is dropped whole, hiding the prose around the link.
+    def test_url_line_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "text = _URL_RE.sub(_blank, text)",
+            'text = re.sub(r"(?m)^.*(?:https?://|www\\.).*$", _blank, text)',
+        )
+        self.assert_only_named_failure(result, "test_gratuitous_english_fails_with_named_violation")
+
+    # Narrowing mutant: a canonical entry in the target script is admitted by the policy loader.
+    def test_target_script_policy_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if target_script in scripts:",
+            "if target_script in scripts and len(scripts) > 1:",
+        )
+        self.assert_only_named_failure(result, "test_target_script_canonical_entry_is_refused")
+
+    # Narrowing mutant: the unclosed-fence refusal fires only when the fence opens on line 1,
+    # so a stray fence later in the file silently blanks the rest again.
+    def test_unclosed_fence_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if in_fence is not None:\n        raise WordChoiceError(",
+            "if in_fence is not None and fence_line == 1:\n        raise WordChoiceError(",
+        )
+        self.assert_only_named_failure(result, "test_unclosed_fence_is_refused_not_reported_clean")
+
+    # Narrowing mutants, one per prose-punctuation shape (CR rev1 F2, rev2 F6/F7):
+    # each reopens exactly one shape the class-level regression test carries, and
+    # each must kill only that test.
+    def test_joined_words_negative_control_catches_narrowing_mutant(self) -> None:
+        # Every "/", "+" or "." token is an identifier again (the rev1 hole as a whole).
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if not all(part.isalpha() for part in parts):",
+            "if parts:",
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_slash_joined_words_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape review/rewrite: a "/"-joined token is an identifier again.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if not all(part.isalpha() for part in parts):",
+            'if "/" in word or not all(part.isalpha() for part in parts):',
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_plus_joined_words_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape evidence+review: a "+"-joined token is an identifier again.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if not all(part.isalpha() for part in parts):",
+            'if "+" in word or not all(part.isalpha() for part in parts):',
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_dot_joined_words_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape review.rewrite: a "."-joined token is an identifier again.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if not all(part.isalpha() for part in parts):",
+            'if "." in word or not all(part.isalpha() for part in parts):',
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_underscore_emphasis_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape _x_ (and every other emphasis shape): every "_" is inner again, so it
+        # stays in the token and is an identifier marker.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "    return left >= 0 and right < len(word) and word[left].isalnum() and word[right].isalnum()",
+            "    return True",
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_double_underscore_emphasis_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape __x__: a run of two or more "_" is inner again, so strong emphasis
+        # keeps its marker while single emphasis is still stripped.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "    return left >= 0 and right < len(word) and word[left].isalnum() and word[right].isalnum()",
+            "    if right - left > 2:\n        return True\n"
+            "    return left >= 0 and right < len(word) and word[left].isalnum() and word[right].isalnum()",
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_hyphen_adjacent_underscore_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape x-_y_: a "_" next to a hyphen is inner again, so emphasis inside a
+        # compound makes the compound an identifier.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "    return left >= 0 and right < len(word) and word[left].isalnum() and word[right].isalnum()",
+            "    return left >= 0 and right < len(word) and (word[left] == '-' or word[left].isalnum()) and word[right].isalnum()",
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_slash_hyphen_suffix_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape x/y-суффикс: the hyphen split skips tokens with a "/" joiner.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if len(compound_parts) > 1 and any(",
+            'if len(compound_parts) > 1 and "/" not in word and any(',
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_plus_hyphen_suffix_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape x+y-суффикс: the hyphen split skips tokens with a "+" joiner.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if len(compound_parts) > 1 and any(",
+            'if len(compound_parts) > 1 and "+" not in word and any(',
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    def test_dot_hyphen_suffix_negative_control_catches_narrowing_mutant(self) -> None:
+        # Shape x.y-суффикс: the hyphen split skips tokens with a "." joiner.
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if len(compound_parts) > 1 and any(",
+            'if len(compound_parts) > 1 and "." not in word and any(',
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    # Narrowing mutant: any leading "---" block is front matter again, whatever it holds.
+    def test_front_matter_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            'r"\\A---[ \\t]*\\n(?=[A-Za-z_][\\w.-]*:(?:[ \\t]|$)).*?\\n---[ \\t]*\\n"',
+            'r"\\A---[ \\t]*\\n.*?\\n---[ \\t]*\\n"',
+        )
+        self.assert_only_named_failure(result, "test_leading_thematic_break_is_not_front_matter")
+
+    # Narrowing mutant: "](" blanks everything to the next ")" again, whitespace included.
+    def test_link_destination_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            r"|[^\s()]*)",
+            r"|[^)\n]*)",
+        )
+        self.assert_only_named_failure(result, "test_link_destination_with_spaces_is_prose")
+
+    # Narrowing mutant: only the first apostrophe part of a token is judged again.
+    def test_apostrophe_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "if index == 0 or len(piece) > 1:",
+            "if index == 0:",
+        )
+        self.assert_only_named_failure(result, "test_apostrophe_parts_are_judged_as_words")
+
+    # Narrowing mutant: any "<word ...>" run is blanked as a tag again, whatever follows the name.
+    def test_html_tag_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            'r"(?:\\s+[A-Za-z_:][\\w.:-]*(?:\\s*=\\s*(?:\\"[^\\"\\n]*\\"|\'[^\'\\n]*\'|[^\\s\\"\'=<>`]+))?)*"',
+            'r"[^<>\\n]*"',
+        )
+        self.assert_only_named_failure(result, "test_angle_run_with_prose_is_not_a_tag")
+
+    # Narrowing mutant: names are matched case-insensitively again, admitting lowercase homographs.
+    def test_name_case_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "elif part in policy.names:",
+            "elif part.casefold() in {name.casefold() for name in policy.names}:",
+        )
+        self.assert_only_named_failure(
+            result, "test_lowercase_name_homographs_fail_while_listed_name_passes"
+        )
+
+    # Narrowing mutant: an HTML comment opener blanks everything to the end of the file,
+    # so an unclosed comment hides the prose after it.
+    def test_unclosed_comment_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            '_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)',
+            '_HTML_COMMENT_RE = re.compile(r"<!--.*", re.DOTALL)',
+        )
+        self.assert_only_named_failure(result, "test_unclosed_html_comment_does_not_hide_later_prose")
+
+    # Narrowing mutant (F9 class): only a space-containing entry is masked before
+    # tokenisation, so a listed Wi-Fi, C# or Objective-C falls back to the
+    # piece lookup that can never match it.
+    def test_masked_policy_entry_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "    return not entry.isalpha()",
+            '    return " " in entry',
+        )
+        self.assert_only_named_failure(
+            result, "test_listed_terms_with_punctuation_match_whole_and_not_by_substring"
+        )
+
+    # Narrowing mutant: the policy loader admits one more character (a backtick)
+    # that no prose token can hold, so such an entry loads and silently never matches.
+    def test_policy_entry_characters_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "_POLICY_ENTRY_RE = re.compile(r\"[\\w'’.\\-/#@+]+(?: [\\w'’.\\-/#@+]+)*\")",
+            "_POLICY_ENTRY_RE = re.compile(r\"[\\w'’.\\-/#@+`]+(?: [\\w'’.\\-/#@+`]+)*\")",
+        )
+        self.assert_only_named_failure(result, "test_policy_entry_with_unmatchable_characters_is_refused")
+
+    # Narrowing mutant (F10c): a short lowercase target-script last part counts as
+    # a file extension again, so evidence.логи is an identifier.
+    def test_target_script_extension_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "and last.islower() and last.isascii():",
+            "and last.islower():",
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    # Narrowing mutant (F10d): only a hyphen splits a compound with a target-script
+    # part, so evidence_логи keeps its inner "_" as an identifier marker.
+    def test_underscore_compound_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            '_COMPOUND_SPLIT_RE = re.compile(r"[-_]")',
+            '_COMPOUND_SPLIT_RE = re.compile(r"[-]")',
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    # Narrowing mutant (F10e): a letter run spans scripts, so a mixed-script piece
+    # is judged whole and evidenceЛоги is a camel-case identifier again.
+    def test_mixed_script_run_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_word_choice.py",
+            "while end < len(piece) and _script_of(piece[end]) == script:",
+            "while end < len(piece) and _script_of(piece[end]) is not None:",
+        )
+        self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
 
 
 class FixtureVerifierTests(unittest.TestCase):

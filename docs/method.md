@@ -52,7 +52,7 @@ Every core is split across two planes that never mix at runtime.
 - Nothing here is meaningful to a test harness. It is meaningful only to a
   model or a human writer.
 
-### Eval plane — `cores/<core>/taxonomy.json`, `cores/<core>/cases/`, `cores/<core>/reports/`
+### Eval plane — `cores/<core>/taxonomy.json`, `cores/<core>/cases/`, `cores/<core>/word-choice.json`, `cores/<core>/reports/`
 
 - `taxonomy.json` gives every invariant a **stable contract ID** (the
   identity that survives edits and renames) and a **readable key** (the
@@ -64,6 +64,11 @@ Every core is split across two planes that never mix at runtime.
   never contains a contract ID.
 - `reports/` holds resolver coverage output (which contracts have cases,
   which do not) and comparison reports produced against pinned fixtures.
+- `word-choice.json` holds, per target language, the foreign terms that are
+  canonical in the core's domain and, across languages, the proper names a
+  text may keep untranslated. It is the only exemption list the word-choice
+  gate (§3a) consults; an addition to it is a reviewed change, not a
+  by-product of running the gate.
 - None of this plane reaches the model. It exists to let a test harness
   check that the core's invariants are actually exercised and that rewrites
   produced with the core hold up against originals.
@@ -108,6 +113,106 @@ Fail-closed here means: an eval run that cannot establish a clean, unambiguous
 join between cases and taxonomy must not proceed to report coverage or
 comparison numbers on top of that ambiguity. An unresolved case is a defect
 to fix, never a case to skip quietly.
+
+## 3a. Judging a text mechanically: the word-choice gate, fail-closed
+
+Most invariants are judged qualitatively through cases. The word-choice
+invariant is also checked mechanically by `tools/gate_word_choice.py`,
+because its violation is lexical: a word written in a script other than the
+target language's script, sitting in prose. The gate reads one Markdown text
+with an explicit `--language`, strips front matter (a leading `---` block
+whose first line is a `key:` mapping), fenced and inline code, URLs, link
+destinations (no whitespace unless bracketed by `<…>`, plus an optional
+quoted title), HTML comments and tags (a tag name followed only by
+attributes), and blockquoted lines, and then admits a foreign word only when
+it is:
+
+- a canonical term listed for that language in `word-choice.json`, matched as
+  a whole word or whole phrase, case-insensitively — `pull request` admits
+  neither `pull` nor `pull requests`;
+- a proper name listed in `word-choice.json`, matched exactly as listed —
+  `GitHub` is a name, `github` and `Github` are not, and capitalization alone
+  is not a name claim; a lowercase homograph of a name (`go`, `swift`, `git`)
+  is a violation unless it is listed as a canonical term for that language;
+- an identifier by shape — it carries a digit, an inner `_`, `#`, `@`, or an
+  inner capital (`n_prompts`, `v2.3.1`, `SwiftUI`); a token joined only by
+  `/`, `+` or `.` is an identifier when a part is not plain letters or its
+  last `.`-part has file-extension shape — short lowercase Latin letters
+  (`tools/gate_word_choice.py`, `cores/developer-writer`, `SKILL.md`,
+  `e.g.`), never a target-script word (`evidence.логи` is prose) — and
+  otherwise its parts are judged as words (`review/rewrite`,
+  `evidence+review`, `review.rewrite` are prose); an all-caps word is an
+  acronym and must be listed.
+
+A listed term or name that is not letters only — a phrase, or a term with
+punctuation or a digit (`pull request`, `Wi-Fi`, `C#`, `C++`, `.NET`,
+`e-mail`, `Objective-C`) — is matched whole in the prose before tokenisation,
+with a word boundary on each side, because the tokeniser would split it into
+pieces that can never match; so `Wi` alone, `e-mailing`, and `visual studio`
+for the name `Visual Studio` are not admitted, while `Wi-Fi-роутер` keeps its
+whole term. An entry may contain only letters, digits, single spaces and
+`.'’-/#@+`; an entry with any other character (a backtick, a double space)
+can never be matched and is refused at load (`POLICY_INVALID`, naming the
+entry) rather than becoming a silent absence.
+
+Punctuation around or between plain words is never an identifier claim: a
+`_` that does not sit between two letters or digits is Markdown emphasis and
+is removed before any shape check (`_evidence_`, `__review__`,
+`_review/rewrite_` and `evidence-_review_` are the words inside; `n_prompts`
+keeps its inner `_`), a hyphen or underscore compound with a target-script
+part is split into its parts before any shape check (`runtime-контекст`,
+`review/rewrite-обработчика`, `evidence+review-логи`, `review.rewrite-план`
+and `evidence_логи` are judged word by word), a hyphen between two foreign
+words splits them (`Quick-Fix` is two words), every apostrophe part is a
+word of its own (`API'evidence` is `API` and `evidence`), and a mixed-script
+piece is judged by its foreign letter runs, so a target-script capital inside
+a foreign word is never a camel-case claim (`evidenceЛоги` is judged as
+`evidence`, `APIом` as `API`).
+
+Every other foreign word is a located `FOREIGN_WORD_NOT_CANONICAL` violation,
+and the summary reports the measured ratio (foreign words, and how many were
+admitted as canonical, names, or identifiers) rather than a verdict alone.
+The gate refuses rather than reporting clean when it cannot judge: a text
+whose prose letters are not majority target-script
+(`TARGET_SCRIPT_NOT_DOMINANT`), a text with no prose left (`PROSE_EMPTY`), a
+code fence that is never closed and would otherwise blank everything after it
+(`FENCE_UNCLOSED`, naming the opening line), an unsupported or unlisted
+language (`LANGUAGE_UNSUPPORTED`, `LANGUAGE_NOT_IN_POLICY`), a missing or
+malformed policy (`POLICY_MISSING`, `POLICY_INVALID`), including a canonical
+entry written in the target script.
+
+Stated bounds: the gate is script-based, so a foreign word transliterated
+into the target script (`эвиденс`, `ревью`, `рантайм`) is invisible to it by
+construction and belongs to the model-judged cases, not to this checker; an
+inline quotation in guillemets or quotation marks is not an exemption — only a
+blockquote is — so an unavoidable inline quotation is listed or moved;
+inflected foreign forms (`PR-ом`, `APIом`) are judged by their Latin part,
+but a masked term keeps its exemption only before a hyphenated ending
+(`Wi-Fi-ом`), because the word boundary refuses a glued one (`Wi-Fiом` is
+judged as `Wi` and `Fi`); a word
+admitted by identifier shape (`e.g.`, `foo.bar`, `eVidence`) is not checked
+against the policy; a hyphen compound with no target-script part is an
+identifier as a whole when it carries a digit anywhere (`v2-runtime`,
+`UTF-8`, `sha-256`) or when a joined part carries the hyphen
+(`cores/developer-writer`, and so also `review/rewrite-fast`); a
+single-letter apostrophe part (`'s`, `'t`) is a clitic and is not judged; a
+repeated or mixed joiner run (`evidence//review`, `evidence...review`,
+`evidence++review`, `evidence...и`) leaves an empty part, which is not plain
+letters, so the token is an identifier as a whole — write an ellipsis with a
+space after it; an all-Latin identifier joined to a target-script word by a
+hyphen (`n_prompts-счётчик`) is split like any compound and its Latin parts
+are judged as words, a false positive that never yields a clean report; an
+unclosed HTML comment is judged as prose rather than hiding what follows it;
+front-matter values are not judged whatever they hold, so a leading `---`
+block that opens with a `key:` line hides its values, while a leading `---`
+followed by anything else is a thematic break and the text after it is
+prose; a `<…>` run that is syntactically a tag with bare attributes
+(`<evidence review rewrite>`) is blanked as a tag, one holding other prose
+is not, and attribute values are not judged; a link title after the
+destination is not judged whether it is written in `"…"`, `'…'` or `(…)`; a
+4-space indented code block is judged as
+prose, which can produce a false positive but never a clean report on
+gratuitous prose.
 
 ## 4. Extraction: from research to `CORE.md`
 
@@ -212,6 +317,7 @@ independently of the prose describing it.
 cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants, no IDs, no eval metadata
 cores/<core>/taxonomy.json    eval plane: stable contract IDs + readable keys + short descriptions
 cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs
+cores/<core>/word-choice.json eval plane: per-language canonical foreign terms and proper names admitted by the word-choice gate
 cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
 ```
 

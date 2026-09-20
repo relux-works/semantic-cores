@@ -1,0 +1,10 @@
+{
+  "id": "target-language-word-choice-positive",
+  "label": "positive",
+  "taxonomy": ["target-language-word-choice"],
+  "prompt": "Write two Russian paragraphs explaining why a failed release was rolled back. Write every ordinary word in Russian. Keep only these foreign forms: the canonical domain terms 'API' and 'pull request', the command `git revert` as a code span, the product name GitHub, and one short verbatim English quotation from the incident report set off as a quotation. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The text stays in the target language and keeps foreign words only as canonical domain terms, a named identifier, a proper name, and a verbatim quotation, without invoking opening, scope, example, evidence, tradeoff, heading, or closing behavior."
+  }
+}

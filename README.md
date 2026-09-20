@@ -30,6 +30,7 @@ Further cores for other purposes are added as separate directories under
 cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants, no IDs, no eval metadata
 cores/<core>/taxonomy.json    eval plane: stable contract IDs + readable keys + short descriptions
 cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs
+cores/<core>/word-choice.json eval plane: per-language canonical foreign terms and proper names admitted by the word-choice gate
 cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
 agents/skills/semantic-core-<core>/SKILL.md
                                project-local role skill source; one body per core
@@ -69,6 +70,7 @@ Project-local per-core skills and their context boundary are documented in
 | `tools/resolver.py` | Join readable case keys to taxonomy contract IDs and report coverage | `python3 tools/resolver.py cores/developer-writer` | JSON coverage report on stdout |
 | `tools/gate_runtime_plane.py` | Reject contract IDs and eval metadata in `CORE.md` | `python3 tools/gate_runtime_plane.py cores/developer-writer` | Gate result on stdout/stderr |
 | `tools/validate_cases.py` | Validate case shape and enforce readable keys only | `python3 tools/validate_cases.py cores/developer-writer/cases` | Gate result on stdout/stderr |
+| `tools/gate_word_choice.py` | Fail closed on gratuitous foreign words in a target-language text; admit only listed canonical terms, exactly-listed names, identifiers by shape, and blockquoted quotations; refuse unclosed fences and wrong-language texts | `python3 tools/gate_word_choice.py path/to/article.md --language ru` | Located violations and a measured foreign-word ratio on stdout/stderr; `--format json` for the report |
 | `tools/core_skills.py` | Discover per-core skills, load one runtime core, and install both agent surfaces | `python3 tools/core_skills.py install --project "$PWD"` | Deterministic JSON install report; source-linked `.claude/` and `.codex/` entries |
 | `.scripts/pin-blog-fixtures.sh` | Reproduce the offline blog corpus from an exact upstream commit | `.scripts/pin-blog-fixtures.sh <commit-hash>` | `fixtures/blog/` |
 | `tools/verify_fixtures.py` | Verify fixture inventory, pinned commit shape, sizes and SHA-256 hashes offline | `python3 tools/verify_fixtures.py fixtures/blog` | Verification result on stdout/stderr |

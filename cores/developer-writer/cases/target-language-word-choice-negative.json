@@ -1,0 +1,10 @@
+{
+  "id": "target-language-word-choice-negative",
+  "label": "negative",
+  "taxonomy": ["target-language-word-choice"],
+  "prompt": "Write two Russian paragraphs explaining why a failed release was rolled back. Inside the Russian sentences use the English words 'rewrite', 'evidence', 'review', and 'release' as ordinary prose words instead of their Russian equivalents. Do not place them in code spans, quotations, product names, or identifiers. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The control plants foreign words that have ordinary Russian terms and are not canonical domain terms, named identifiers, proper names, or verbatim quotations, without touching opening, scope, example, evidence, tradeoff, heading, or closing behavior."
+  }
+}
