@@ -1,6 +1,6 @@
 {
   "core": "developer-writer",
-  "runtime_invariant_count": 9,
+  "runtime_invariant_count": 10,
   "cases": [
     {
       "file": "baseline-improvement-edge-case-negative.json",
@@ -154,6 +154,61 @@
       ],
       "contract_ids": [
         "DEV-WRITER-06"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-cosmetic-label-expansion-negative.json",
+      "id": "meaningful-domain-references-cosmetic-label-expansion-negative",
+      "label": "negative",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-domain-example-positive.json",
+      "id": "meaningful-domain-references-domain-example-positive",
+      "label": "positive",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-explained-matrix-positive.json",
+      "id": "meaningful-domain-references-explained-matrix-positive",
+      "label": "positive",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-opaque-negative.json",
+      "id": "meaningful-domain-references-opaque-negative",
+      "label": "negative",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-protocol-identifiers-positive.json",
+      "id": "meaningful-domain-references-protocol-identifiers-positive",
+      "label": "positive",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
       ]
     },
     {
@@ -441,6 +496,30 @@
       ],
       "positive_count": 1,
       "negative_count": 1
+    },
+    {
+      "id": "DEV-WRITER-10",
+      "key": "meaningful-domain-references",
+      "description": "Make every example and cross-reference identify the meaningful domain object and the behavior or relationship it illustrates; an unexplained abstract label, number, or case reference cannot stand in for explanation. Keep literal IDs, protocol tokens, and necessary test references when syntax or traceability requires them, but introduce them with their meaning and, for test references, provide an accessible explained matrix or equivalent mapping.",
+      "case_ids": [
+        "meaningful-domain-references-cosmetic-label-expansion-negative",
+        "meaningful-domain-references-domain-example-positive",
+        "meaningful-domain-references-explained-matrix-positive",
+        "meaningful-domain-references-opaque-negative",
+        "meaningful-domain-references-protocol-identifiers-positive"
+      ],
+      "case_count": 5,
+      "positive_case_ids": [
+        "meaningful-domain-references-domain-example-positive",
+        "meaningful-domain-references-explained-matrix-positive",
+        "meaningful-domain-references-protocol-identifiers-positive"
+      ],
+      "negative_case_ids": [
+        "meaningful-domain-references-cosmetic-label-expansion-negative",
+        "meaningful-domain-references-opaque-negative"
+      ],
+      "positive_count": 3,
+      "negative_count": 2
     }
   ],
   "coverage_matrix": [
@@ -575,6 +654,23 @@
       "negative_count": 1,
       "represented": true,
       "complete": true
+    },
+    {
+      "id": "DEV-WRITER-10",
+      "key": "meaningful-domain-references",
+      "positive_case_ids": [
+        "meaningful-domain-references-domain-example-positive",
+        "meaningful-domain-references-explained-matrix-positive",
+        "meaningful-domain-references-protocol-identifiers-positive"
+      ],
+      "negative_case_ids": [
+        "meaningful-domain-references-cosmetic-label-expansion-negative",
+        "meaningful-domain-references-opaque-negative"
+      ],
+      "positive_count": 3,
+      "negative_count": 2,
+      "represented": true,
+      "complete": true
     }
   ],
   "coverage": {
@@ -587,12 +683,13 @@
       "DEV-WRITER-06",
       "DEV-WRITER-07",
       "DEV-WRITER-08",
-      "DEV-WRITER-09"
+      "DEV-WRITER-09",
+      "DEV-WRITER-10"
     ],
     "uncovered_contract_ids": [],
-    "covered_count": 9,
-    "total_count": 9,
-    "ratio": "9/9",
+    "covered_count": 10,
+    "total_count": 10,
+    "ratio": "10/10",
     "positive_control_contract_ids": [
       "DEV-WRITER-01",
       "DEV-WRITER-02",
@@ -602,7 +699,8 @@
       "DEV-WRITER-06",
       "DEV-WRITER-07",
       "DEV-WRITER-08",
-      "DEV-WRITER-09"
+      "DEV-WRITER-09",
+      "DEV-WRITER-10"
     ],
     "negative_control_contract_ids": [
       "DEV-WRITER-01",
@@ -613,12 +711,13 @@
       "DEV-WRITER-06",
       "DEV-WRITER-07",
       "DEV-WRITER-08",
-      "DEV-WRITER-09"
+      "DEV-WRITER-09",
+      "DEV-WRITER-10"
     ],
-    "positive_control_count": 9,
-    "negative_control_count": 9,
-    "control_coverage_ratio": "9/9",
-    "complete_count": 9,
-    "complete_ratio": "9/9"
+    "positive_control_count": 10,
+    "negative_control_count": 10,
+    "control_coverage_ratio": "10/10",
+    "complete_count": 10,
+    "complete_ratio": "10/10"
   }
 }

@@ -17,3 +17,5 @@
 8. Close on a concrete consequence — a decision, warning, next action, or practical takeaway that follows from the article — before any thanks, links, or call to action. Do not let a recap alone or generic encouragement stand in for it.
 
 9. Write in the article's language. Use a word from another language only when it is the canonical term in that domain, a named identifier or proper name, or part of a quotation that must stay verbatim; otherwise prefer the target-language term, even when the foreign word came to mind first.
+
+10. Make every example and cross-reference identify the meaningful domain object and the behavior or relationship it illustrates; an unexplained abstract label, number, or case reference cannot stand in for explanation. Keep literal IDs, protocol tokens, and necessary test references when syntax or traceability requires them, but introduce them with their meaning and, for test references, provide an accessible explained matrix or equivalent mapping.

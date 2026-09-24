@@ -23,7 +23,7 @@ PRODUCTION_CASES = PRODUCTION_CORE / "cases"
 WORD_CHOICE_FIXTURES = FIXTURE_ROOT / "word-choice"
 RU_CANONICAL_TEXT = WORD_CHOICE_FIXTURES / "ru-canonical.md"
 RU_GRATUITOUS_TEXT = WORD_CHOICE_FIXTURES / "ru-gratuitous.md"
-MUTATED_SUITE_TEST_COUNT = 64
+MUTATED_SUITE_TEST_COUNT = 66
 
 EVAL_METADATA_SAMPLES = {
     "taxonomy": "Taxonomy: eval-only",
@@ -222,14 +222,15 @@ class ResolverTests(unittest.TestCase):
             runtime_descriptions,
         )
         expected_control_counts = {
-            "scenario-first-progressive-example": 2,
-            "baseline-improvement-edge-case": 2,
-            "explicit-tradeoffs-and-boundaries": 2,
+            "scenario-first-progressive-example": (2, 2),
+            "baseline-improvement-edge-case": (2, 2),
+            "explicit-tradeoffs-and-boundaries": (2, 2),
+            "meaningful-domain-references": (3, 2),
         }
         for row in report["coverage_matrix"]:
-            expected_count = expected_control_counts.get(row["key"], 1)
-            self.assertEqual(row["positive_count"], expected_count)
-            self.assertEqual(row["negative_count"], expected_count)
+            expected_positive, expected_negative = expected_control_counts.get(row["key"], (1, 1))
+            self.assertEqual(row["positive_count"], expected_positive)
+            self.assertEqual(row["negative_count"], expected_negative)
             self.assertTrue(row["represented"])
             self.assertTrue(row["complete"])
 
@@ -252,7 +253,44 @@ class ResolverTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
-        self.assertEqual(report["runtime_invariant_count"], 9)
+        self.assertEqual(report["runtime_invariant_count"], 10)
+
+    # Positive and negative controls: the production resolver exposes every
+    # requested reference shape under the new readable key without moving IDs
+    # or case labels into the runtime core.
+    def test_meaningful_reference_controls_cover_requested_shapes(self) -> None:
+        result = run_tool("resolver.py", PRODUCTION_CORE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        controls = [
+            case for case in report["cases"] if "meaningful-domain-references" in case["taxonomy"]
+        ]
+        self.assertEqual(
+            [(case["id"], case["label"]) for case in controls],
+            [
+                ("meaningful-domain-references-cosmetic-label-expansion-negative", "negative"),
+                ("meaningful-domain-references-domain-example-positive", "positive"),
+                ("meaningful-domain-references-explained-matrix-positive", "positive"),
+                ("meaningful-domain-references-opaque-negative", "negative"),
+                ("meaningful-domain-references-protocol-identifiers-positive", "positive"),
+            ],
+        )
+        self.assertEqual(
+            [case["contract_ids"] for case in controls],
+            [["DEV-WRITER-10"]] * 5,
+        )
+        expected_judgments = {
+            "meaningful-domain-references-cosmetic-label-expansion-negative": "violates",
+            "meaningful-domain-references-domain-example-positive": "satisfies",
+            "meaningful-domain-references-explained-matrix-positive": "satisfies",
+            "meaningful-domain-references-opaque-negative": "violates",
+            "meaningful-domain-references-protocol-identifiers-positive": "satisfies",
+        }
+        for case_id, judgment in expected_judgments.items():
+            case = json.loads(
+                (PRODUCTION_CASES / f"{case_id}.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(case["expected"]["judgment"], judgment)
 
     # Negative control: a missing control cannot be silently reported as covered.
     def test_missing_control_fails_with_named_error(self) -> None:
@@ -265,6 +303,20 @@ class ResolverTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("INCOMPLETE_CONTROL_COVERAGE", result.stderr)
         self.assertNotIn("coverage_matrix", result.stdout)
+
+    # Positive boundary control: a single-prefix domain identifier is valid
+    # case content and must not be mistaken for an eval contract ID.
+    def test_domain_identifier_in_case_prompt_passes_resolver(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(VALID_CORE, core)
+            case_path = core / "cases" / "example.json"
+            case = json.loads(case_path.read_text(encoding="utf-8"))
+            case["prompt"] = "Explain what task T-209 represents before citing it."
+            write_json(case_path, case)
+            result = run_tool("resolver.py", core)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     # Negative control: an unknown readable key cannot produce partial coverage.
     def test_unknown_key_fails_with_named_error(self) -> None:
@@ -358,7 +410,7 @@ class ResolverTests(unittest.TestCase):
             taxonomy = json.loads(taxonomy_path.read_text(encoding="utf-8"))
             taxonomy.append(
                 {
-                    "id": "DEV-WRITER-10",
+                    "id": "DEV-WRITER-11",
                     "key": "extra-entry",
                     "description": "An extra invariant that must be refused.",
                 }
@@ -563,7 +615,7 @@ class CaseValidatorTests(unittest.TestCase):
     def test_production_cases_pass_production_validator(self) -> None:
         result = run_tool("validate_cases.py", PRODUCTION_CASES)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("OK: validated 24 case files", result.stdout)
+        self.assertIn("OK: validated 29 case files", result.stdout)
 
     # Negative control: required fields cannot be omitted.
     def test_missing_required_field_fails_with_named_error(self) -> None:

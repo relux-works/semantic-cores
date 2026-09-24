@@ -587,3 +587,36 @@ measured against the stated limits.
 - Actual worker time: approximately 25 minutes from the tracked run start
   through research, writing, local verification, and packaging; within the
   90-minute budget.
+
+## Follow-up rationale: meaningful domain references
+
+The existing corpus supports a narrower companion rule for examples and
+cross-references. Sundell introduces asynchronous tests, `ImageLoader`, and
+`Task` through the situation and behavior they demonstrate before changing the
+code ([S2](https://www.swiftbysundell.com/articles/unit-testing-asynchronous-swift-code/),
+[S3](https://www.swiftbysundell.com/articles/making-swift-code-extensible-through-plugins/),
+[S6](https://www.swiftbysundell.com/articles/the-role-tasks-play-in-swift-concurrency/)).
+SwiftLee explains the job of a Universal Links file before showing its literal
+JSON and pairs each API sample with its observed behavior ([V2](https://www.avanderlee.com/concurrency/urlsession-async-await-network-requests-in-swift/),
+[V4](https://www.avanderlee.com/swiftui/universal-links-ios/)). The relux
+case studies likewise use named endpoints, protocols, tables, commands, and
+independent checks as inspectable evidence, not as unexplained labels
+([R1](https://relux.works/en/blog/agent-ready-website/),
+[R2](https://relux.works/en/blog/when-ai-should-write-svg/),
+[R3](https://relux.works/en/blog/semantic-core-instead-of-phrasebooks/)).
+
+**Extraction:** an example or cross-reference should identify the meaningful
+domain object and the behavior or relationship the reader needs. `T-209` or
+“case 3” alone does not explain a task, status, or failure. A literal code,
+protocol token, trace ID, or test-case ID remains appropriate when syntax or
+traceability requires it, but the prose must define its role; a test-case
+reference needs an accessible explained matrix or equivalent mapping. This
+changes the text by replacing cosmetic label expansion with a concrete
+situation, while preserving necessary identifiers.
+
+**Limit:** the source cards are qualitative observations from a selected
+technical-writing corpus; they do not prove improved comprehension or model
+quality. The repository's deterministic checks can prove runtime/eval-plane
+separation and that positive/negative controls are represented, but cannot
+judge whether a generated paragraph has actually made every domain reference
+meaningful. That semantic claim remains an explicit evaluation bound.

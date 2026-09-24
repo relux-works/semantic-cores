@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import re
 
-# Contract IDs have an uppercase, hyphen-separated namespace and a numeric
-# suffix, for example ``CAV-SEM-02``.  This is the one canonical ID pattern.
-CONTRACT_ID_PATTERN = r"\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[0-9]+\b"
+# Contract IDs have an uppercase, hyphen-separated namespace with at least one
+# named segment before the numeric suffix, for example ``CAV-SEM-02``.  A
+# single-prefix domain identifier such as ``T-209`` is not eval metadata and
+# must remain usable in a case prompt.
+CONTRACT_ID_PATTERN = r"\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+-[0-9]+\b"
 CONTRACT_ID_RE = re.compile(CONTRACT_ID_PATTERN)
 
 

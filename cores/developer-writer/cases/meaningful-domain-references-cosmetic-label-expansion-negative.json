@@ -1,0 +1,10 @@
+{
+  "id": "meaningful-domain-references-cosmetic-label-expansion-negative",
+  "label": "negative",
+  "taxonomy": ["meaningful-domain-references"],
+  "prompt": "Explain a deployment workflow by calling T-209 ‘task one’, T-210 ‘task two’, and T-211 ‘task three’. Expand each label with a cosmetic noun only; do not describe any domain object, required status field, transition, or relationship, and do not provide a mapping.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The added words rename the opaque labels but do not explain a domain object or its behavior."
+  }
+}
