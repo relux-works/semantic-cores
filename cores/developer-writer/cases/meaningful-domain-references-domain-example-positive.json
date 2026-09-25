@@ -1,0 +1,10 @@
+{
+  "id": "meaningful-domain-references-domain-example-positive",
+  "label": "positive",
+  "taxonomy": ["meaningful-domain-references"],
+  "prompt": "Explain an agent status workflow using three concrete tasks: database migration, API rollout, and cache invalidation. For each task, name the required fields—owner, status, and dependency—and explain how a status change affects the next task. If literal IDs are needed, introduce T-209 as the migration task, T-210 as the API rollout, and T-211 as cache invalidation after their meanings are clear; keep the IDs subordinate to the objects and behavior.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The example grounds each identifier in a concrete task, required fields, and a status relationship before using the literals."
+  }
+}

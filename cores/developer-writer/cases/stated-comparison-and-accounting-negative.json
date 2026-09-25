@@ -1,0 +1,60 @@
+{
+  "id": "stated-comparison-and-accounting-negative",
+  "label": "negative",
+  "taxonomy": [
+    "stated-comparison-and-accounting"
+  ],
+  "prompt": "Write two English paragraphs about replacing a JSON response with a compact one in an internal service. Assert that the change is cheaper, that the saving outweighs the cost, and that some of the cost cancels out, but never name the second side of any comparison and never state the quantity being compared. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The control plants comparisons and a settled balance whose second side and quantity are never stated, while leaving opening, scope, example, evidence, tradeoff, heading, closing, and word-choice behavior untouched."
+  },
+  "samples": [
+    {
+      "id": "break-even-correction",
+      "language": "ru",
+      "held_out": false,
+      "source": "Published paragraph from the section on per-transition cost in the Russian field-name alias token study (blog commit c3d9a5b), quoted verbatim.",
+      "violating": {
+        "symptoms": [
+          "unstated-comparison"
+        ],
+        "text": "Прошлая версия этой статьи списывала весь обмен со схемой против строк урезания и компактного вида, из чего выходили точки безубыточности в три и тринадцать запросов и отрицательный итог для компактного вида на пяти строках. Те числа оценивали обращение к схеме, за которое агент уже заплатил на другой стороне того же самого перехода, и они отзываются."
+      },
+      "satisfying": {
+        "text": "Прошлая версия этой статьи списывала весь ответ со схемой, 535 токенов, на сторону урезанных и компактных запросов, как будто сессия с полными запросами его не читает. На пяти строках урезание экономит 239 токенов на запрос, а компактный вид 42, и из этого выходили точки безубыточности в три и тринадцать запросов, а сессия с компактным видом короче тринадцати запросов выглядела убыточной. Эти числа отзываются: ступень L1 с полной записью выдаёт тот же слой запросов, агент читает ответ со схемой по обе стороны каждого перехода, и внутри такой сессии урезание и компактный вид не стоят ничего сверх и окупаются с первого запроса. Урезание убирает от 69 до 70 процентов сжатой полной записи, а компактный вид ещё от 39 до 45 процентов урезанного JSON."
+      }
+    },
+    {
+      "id": "parser-rewrite-note",
+      "language": "ru",
+      "held_out": true,
+      "source": "Written for this control on an unrelated subject after the invariant was fixed.",
+      "violating": {
+        "symptoms": [
+          "unstated-comparison",
+          "unnamed-referent"
+        ],
+        "text": "Новый парсер быстрее, и на нашем наборе из 2000 файлов разница заметна сразу. Выигрыш перекрывает то, что пришлось потратить на переписывание, поэтому старый вариант мы убрали."
+      },
+      "satisfying": {
+        "text": "Новый парсер разбирает наш набор из 2000 файлов за 6 минут, старый разбирал его за 41 минуту, так что каждый прогон стал короче на 35 минут. Полный прогон каждый из двенадцати человек в команде запускает примерно раз в день, и команда ждёт его на семь часов в день меньше. Переписывание заняло у одного разработчика четыре дня, 32 часа, и вернулось за неделю. Старый парсер мы убрали, когда новый прошёл на всех 2000 файлах."
+      }
+    },
+    {
+      "id": "gateway-compression-note",
+      "language": "en",
+      "held_out": true,
+      "source": "Written for this control on an unrelated subject after the invariant was fixed.",
+      "violating": {
+        "symptoms": [
+          "unstated-comparison"
+        ],
+        "text": "Compression is cheaper, so the gateway turns it on by default. The saving is larger than the cost, and it grows with traffic, so the trade settles in favour of compressing every response."
+      },
+      "satisfying": {
+        "text": "Gzip cuts a 240 KB JSON response to 31 KB. The gateway allocates a fresh compressor for every response, which costs 0.25 ms before the first byte, and then spends about 1 ms compressing those 240 KB. The client link is the slowest hop at 200 Mbit per second, so the 209 KB the gateway does not send save about 8.5 ms of transfer against 1.25 ms of processor time, and the gateway compresses every response above 8 KB. At 8 KB the two sides meet: the compressor costs 0.28 ms and the 7 KB it removes save about 0.29 ms on the link, and below that size the fixed 0.25 ms of setup outweighs the transfer time a smaller body saves, which is why the threshold sits there."
+      }
+    }
+  ]
+}

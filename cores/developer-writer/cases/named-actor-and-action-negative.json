@@ -1,0 +1,62 @@
+{
+  "id": "named-actor-and-action-negative",
+  "label": "negative",
+  "taxonomy": [
+    "named-actor-and-action"
+  ],
+  "prompt": "Write three Russian paragraphs explaining why a background upload queue drains slower than expected on a metered connection. Make an abstraction the subject of every claim, refer to the things being discussed as unnamed things the reader has to reconstruct from context, and state each cause as a chain of nouns joined by a copula rather than as a thing doing something. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples, and no foreign words in the Russian sentences.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The control plants actor-free claims and unnamed referents while leaving opening, scope, example, evidence, tradeoff, heading, closing, and word-choice behavior untouched, so a judgment against it can only be about naming the actor and the action."
+  },
+  "samples": [
+    {
+      "id": "transition-cost-paragraph",
+      "language": "ru",
+      "held_out": false,
+      "source": "Spliced from the section on per-transition cost in the Russian field-name alias token study (blog commit c3d9a5b): sentences one to three of its opening paragraph, verbatim, followed by the last sentence of the next paragraph, which states the measured session constants. The two sentences between them, one saying that every step is output of the same query layer and one naming the agent that reads the schema reply once, are omitted so that the control keeps the figures without the sentence that names the actor.",
+      "violating": {
+        "symptoms": [
+          "unnamed-referent",
+          "absent-actor"
+        ],
+        "text": "Экономия на ответе не становится экономией на сессии, пока не окупит то, что агенту пришлось прочитать ради самого этого перехода. Разовый расход перехода равен тому, что нужно его цели и не было нужно его источнику. То, что нужно обеим ступеням, утоплено с двух сторон и сокращается. Измеренные постоянные сессии: ответ со схемой для этого сценария стоит 535 токенов, для поставляемого примера утилиты командной строки он стоит 1154 токена, а словарь однобуквенных имён стоит 21 токен."
+      },
+      "satisfying": {
+        "text": "Разовый расход перехода с одной ступени лестницы на другую равен тексту, который агент должен прочитать ради целевой ступени и не читал ради исходной; текст, который агент читает ради обеих ступеней, лежит по обе стороны перехода и в этот расход не входит. Каждую ступень выдаёт один и тот же слой запросов, поэтому ответ со схемой агент читает по обе стороны любого перехода: он стоит 535 токенов для этого сценария и 1154 токена для поставляемого примера утилиты командной строки, но ни урезание, ни компактный вид не прибавляют к сессии ни одного токена, и экономия на ответе становится экономией на сессии с первого же запроса. Новый текст появляется только на переходе к однобуквенным именам: агент дополнительно читает словарь имён на 21 токен, а сокращённый заголовок экономит по два токена на ответ, поэтому этот переход выходит в плюс начиная с одиннадцатого запроса."
+      }
+    },
+    {
+      "id": "database-index-note",
+      "language": "ru",
+      "held_out": true,
+      "source": "Written for this control on an unrelated subject after the invariant was fixed.",
+      "violating": {
+        "symptoms": [
+          "unnamed-referent",
+          "absent-actor"
+        ],
+        "text": "Индекс не ускоряет отчёт, пока не окупит то, что базе пришлось записать при каждой вставке ради самого этого индекса. Выигрыш измеряется тем, чего требует запрос отчёта и не требуют остальные запросы. То, что читают оба запроса, лежит в памяти и в расчёт не берётся."
+      },
+      "satisfying": {
+        "text": "Индекс по колонке `created_at` ускоряет ночной отчёт и замедляет вставку: база обновляет дерево индекса на каждой из 12 000 строк, которые сервис пишет за сутки, и каждая вставка становится дольше на 0,2 миллисекунды, то есть на 2,4 секунды за сутки. Отчёт читает по этому дереву 400 строк вместо полного перебора таблицы и отрабатывает за 80 миллисекунд вместо 3 секунд, так что один ночной прогон возвращает 2,9 секунды и покрывает суточную цену индекса. Корневые страницы дерева база держит в памяти, поэтому оба плана читают их одинаково, и на выбор плана эти чтения не влияют."
+      }
+    },
+    {
+      "id": "build-cache-note",
+      "language": "en",
+      "held_out": true,
+      "source": "Written for this control on an unrelated subject after the invariant was fixed.",
+      "violating": {
+        "symptoms": [
+          "unnamed-referent",
+          "absent-actor"
+        ],
+        "text": "Caching does not shorten a build until it repays what had to be uploaded for the cache to exist at all. What one job produces and another consumes is stored twice and settles out. The saving is therefore whatever survives after that, measured against what was there before."
+      },
+      "satisfying": {
+        "text": "A remote cache shortens a build only when the compile time it removes exceeds the time the runner spends moving cache entries. On this project the compile job writes a 340 MB artifact, the test job downloads it instead of recompiling, and the two transfers together take 25 seconds against the 4 minutes of compilation they replace. The runner pays the upload once per changed dependency set, so the first rebuild that hits the cache already comes out ahead."
+      }
+    }
+  ]
+}

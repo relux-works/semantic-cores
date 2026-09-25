@@ -29,10 +29,36 @@ class Case:
     case_id: str
     label: str
     taxonomy_keys: tuple[str, ...]
+    samples: tuple[Sample, ...]
     document: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class SampleSide:
+    """One side of a contrastive sample: a concrete text and its declared symptoms."""
+
+    text: str
+    symptoms: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Sample:
+    """A contrastive pair: one text that fails an invariant and its precise rewrite.
+
+    ``language`` is the language both texts are written in.  ``held_out`` marks a
+    pair written on a subject the invariant was not extracted from, so a case can
+    show that the invariant travels beyond the paragraph that motivated it.
+    """
+
+    sample_id: str
+    language: str
+    held_out: bool
+    violating: SampleSide
+    satisfying: SampleSide
+
+
 REQUIRED_CASE_FIELDS = frozenset({"id", "label", "taxonomy", "prompt"})
+REQUIRED_SAMPLE_FIELDS = frozenset({"id", "language", "held_out", "violating", "satisfying"})
 CONTROL_LABELS = frozenset({"positive", "negative"})
 _CONTRACT_ID_FIELD = re.compile(r"^contract[_ -]?ids?$", re.IGNORECASE)
 
@@ -70,6 +96,113 @@ def _validate_no_contract_ids(value: object, source: str, location: str = "$<roo
             )
 
 
+def _sample_text(value: object, source: str, location: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise CaseValidationError(
+            "MALFORMED_SAMPLE", source, f"{location} must be a non-empty string"
+        )
+    return value
+
+
+def _sample_side(value: object, source: str, location: str, *, require_symptoms: bool) -> SampleSide:
+    """Validate one side of a contrastive sample.
+
+    The violating side must declare which symptoms of the failure class it
+    carries, so a control can never claim a violation it does not name.  The
+    satisfying side may not declare symptoms at all: a rewrite that still
+    carries one is not a rewrite.
+    """
+
+    if not isinstance(value, dict):
+        raise CaseValidationError("MALFORMED_SAMPLE", source, f"{location} must be an object")
+    text = _sample_text(value.get("text"), source, f"{location}.text")
+    raw_symptoms = value.get("symptoms")
+    if raw_symptoms is None:
+        if require_symptoms:
+            raise CaseValidationError(
+                "MALFORMED_SAMPLE",
+                source,
+                f"{location}.symptoms must list the symptoms this text carries",
+            )
+        return SampleSide(text, ())
+    if not require_symptoms:
+        raise CaseValidationError(
+            "MALFORMED_SAMPLE",
+            source,
+            f"{location}.symptoms is not allowed on a satisfying text",
+        )
+    if not isinstance(raw_symptoms, list) or not raw_symptoms:
+        raise CaseValidationError(
+            "MALFORMED_SAMPLE",
+            source,
+            f"{location}.symptoms must be a non-empty list of readable symptom names",
+        )
+    symptoms: list[str] = []
+    for index, symptom in enumerate(raw_symptoms):
+        if not isinstance(symptom, str) or not symptom.strip():
+            raise CaseValidationError(
+                "MALFORMED_SAMPLE",
+                source,
+                f"{location}.symptoms[{index}] must be a non-empty readable name",
+            )
+        if symptom in symptoms:
+            raise CaseValidationError(
+                "MALFORMED_SAMPLE", source, f"{location}.symptoms duplicates {symptom!r}"
+            )
+        symptoms.append(symptom)
+    return SampleSide(text, tuple(symptoms))
+
+
+def _validate_samples(value: object, source: str) -> tuple[Sample, ...]:
+    """Validate the optional contrastive-sample block of one case, fail closed."""
+
+    if not isinstance(value, list) or not value:
+        raise CaseValidationError(
+            "MALFORMED_SAMPLE", source, "$.samples must be a non-empty list of contrastive pairs"
+        )
+    samples: list[Sample] = []
+    seen: set[str] = set()
+    for index, entry in enumerate(value):
+        location = f"$.samples[{index}]"
+        if not isinstance(entry, dict):
+            raise CaseValidationError("MALFORMED_SAMPLE", source, f"{location} must be an object")
+        missing = sorted(REQUIRED_SAMPLE_FIELDS - entry.keys())
+        if missing:
+            raise CaseValidationError(
+                "MALFORMED_SAMPLE",
+                source,
+                f"{location} is missing required field(s): {', '.join(missing)}",
+            )
+        sample_id = entry["id"]
+        if not isinstance(sample_id, str) or not sample_id.strip():
+            raise CaseValidationError(
+                "MALFORMED_SAMPLE", source, f"{location}.id must be a non-empty string"
+            )
+        if sample_id in seen:
+            raise CaseValidationError(
+                "DUPLICATE_SAMPLE_ID", source, f"sample id {sample_id!r} already appears in this case"
+            )
+        seen.add(sample_id)
+        language = entry["language"]
+        if not isinstance(language, str) or not language.strip():
+            raise CaseValidationError(
+                "MALFORMED_SAMPLE", source, f"{location}.language must be a non-empty string"
+            )
+        held_out = entry["held_out"]
+        if not isinstance(held_out, bool):
+            raise CaseValidationError(
+                "MALFORMED_SAMPLE", source, f"{location}.held_out must be true or false"
+            )
+        violating = _sample_side(
+            entry["violating"], source, f"{location}.violating", require_symptoms=True
+        )
+        satisfying = _sample_side(
+            entry["satisfying"], source, f"{location}.satisfying", require_symptoms=False
+        )
+        samples.append(Sample(sample_id, language, held_out, violating, satisfying))
+    return tuple(samples)
+
+
 def validate_case_document(document: object, source: str | Path) -> Case:
     """Validate one decoded case and return its normalized fields.
 
@@ -77,7 +210,10 @@ def validate_case_document(document: object, source: str | Path) -> Case:
     ``id``/``label``/``taxonomy``/``prompt`` object.  ``label`` identifies
     whether the case is a positive control or a planted negative control.
     Additional fields are allowed for expected judgments and future eval
-    metadata, but every value still remains free of contract IDs.
+    metadata, but every value still remains free of contract IDs.  The optional
+    ``samples`` field carries contrastive pairs of concrete texts and is
+    validated in full when present, so a malformed pair is a refusal rather
+    than an ignored field.
     """
 
     source_text = str(source)
@@ -131,8 +267,12 @@ def validate_case_document(document: object, source: str | Path) -> Case:
             "MALFORMED_CASE", source_text, "prompt must be a non-empty string"
         )
 
+    samples: tuple[Sample, ...] = ()
+    if "samples" in document:
+        samples = _validate_samples(document["samples"], source_text)
+
     _validate_no_contract_ids(document, source_text)
-    return Case(Path(source), case_id, label, tuple(taxonomy_keys), document)
+    return Case(Path(source), case_id, label, tuple(taxonomy_keys), samples, document)
 
 
 def load_case_file(path: Path) -> Case:

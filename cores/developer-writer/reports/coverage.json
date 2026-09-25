@@ -1,6 +1,6 @@
 {
   "core": "developer-writer",
-  "runtime_invariant_count": 9,
+  "runtime_invariant_count": 12,
   "cases": [
     {
       "file": "baseline-improvement-edge-case-negative.json",
@@ -157,6 +157,83 @@
       ]
     },
     {
+      "file": "meaningful-domain-references-cosmetic-label-expansion-negative.json",
+      "id": "meaningful-domain-references-cosmetic-label-expansion-negative",
+      "label": "negative",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-domain-example-positive.json",
+      "id": "meaningful-domain-references-domain-example-positive",
+      "label": "positive",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-explained-matrix-positive.json",
+      "id": "meaningful-domain-references-explained-matrix-positive",
+      "label": "positive",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-opaque-negative.json",
+      "id": "meaningful-domain-references-opaque-negative",
+      "label": "negative",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "meaningful-domain-references-protocol-identifiers-positive.json",
+      "id": "meaningful-domain-references-protocol-identifiers-positive",
+      "label": "positive",
+      "taxonomy": [
+        "meaningful-domain-references"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-10"
+      ]
+    },
+    {
+      "file": "named-actor-and-action-negative.json",
+      "id": "named-actor-and-action-negative",
+      "label": "negative",
+      "taxonomy": [
+        "named-actor-and-action"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-11"
+      ]
+    },
+    {
+      "file": "named-actor-and-action-positive.json",
+      "id": "named-actor-and-action-positive",
+      "label": "positive",
+      "taxonomy": [
+        "named-actor-and-action"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-11"
+      ]
+    },
+    {
       "file": "proportional-semantic-headings-negative.json",
       "id": "proportional-semantic-headings-negative",
       "label": "negative",
@@ -242,6 +319,28 @@
       ],
       "contract_ids": [
         "DEV-WRITER-03"
+      ]
+    },
+    {
+      "file": "stated-comparison-and-accounting-negative.json",
+      "id": "stated-comparison-and-accounting-negative",
+      "label": "negative",
+      "taxonomy": [
+        "stated-comparison-and-accounting"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-12"
+      ]
+    },
+    {
+      "file": "stated-comparison-and-accounting-positive.json",
+      "id": "stated-comparison-and-accounting-positive",
+      "label": "positive",
+      "taxonomy": [
+        "stated-comparison-and-accounting"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-12"
       ]
     },
     {
@@ -441,6 +540,66 @@
       ],
       "positive_count": 1,
       "negative_count": 1
+    },
+    {
+      "id": "DEV-WRITER-10",
+      "key": "meaningful-domain-references",
+      "description": "Make every example and cross-reference identify the meaningful domain object and the behavior or relationship it illustrates; an unexplained abstract label, number, or case reference cannot stand in for explanation. Keep literal IDs, protocol tokens, and necessary test references when syntax or traceability requires them, but introduce them with their meaning and, for test references, provide an accessible explained matrix or equivalent mapping.",
+      "case_ids": [
+        "meaningful-domain-references-cosmetic-label-expansion-negative",
+        "meaningful-domain-references-domain-example-positive",
+        "meaningful-domain-references-explained-matrix-positive",
+        "meaningful-domain-references-opaque-negative",
+        "meaningful-domain-references-protocol-identifiers-positive"
+      ],
+      "case_count": 5,
+      "positive_case_ids": [
+        "meaningful-domain-references-domain-example-positive",
+        "meaningful-domain-references-explained-matrix-positive",
+        "meaningful-domain-references-protocol-identifiers-positive"
+      ],
+      "negative_case_ids": [
+        "meaningful-domain-references-cosmetic-label-expansion-negative",
+        "meaningful-domain-references-opaque-negative"
+      ],
+      "positive_count": 3,
+      "negative_count": 2
+    },
+    {
+      "id": "DEV-WRITER-11",
+      "key": "named-actor-and-action",
+      "description": "Name the thing each claim is about and the thing it acts on. Say which actor does what, instead of pointing at it with a stand-in phrase that the reader has to resolve from the surrounding argument. Where an abstraction carries the sentence, say who or what does the work behind it, and state a cause the way the article's own language states one — a thing, what it does, what follows from it — rather than as a chain of nouns with nobody in it.",
+      "case_ids": [
+        "named-actor-and-action-negative",
+        "named-actor-and-action-positive"
+      ],
+      "case_count": 2,
+      "positive_case_ids": [
+        "named-actor-and-action-positive"
+      ],
+      "negative_case_ids": [
+        "named-actor-and-action-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1
+    },
+    {
+      "id": "DEV-WRITER-12",
+      "key": "stated-comparison-and-accounting",
+      "description": "When the text says that one thing costs, saves, equals, exceeds, repays, or cancels another, lay out both sides and the quantity where that claim is made: what is measured, against which baseline, and what the figure is. A balance asserted but never laid out is a claim the reader cannot check.",
+      "case_ids": [
+        "stated-comparison-and-accounting-negative",
+        "stated-comparison-and-accounting-positive"
+      ],
+      "case_count": 2,
+      "positive_case_ids": [
+        "stated-comparison-and-accounting-positive"
+      ],
+      "negative_case_ids": [
+        "stated-comparison-and-accounting-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1
     }
   ],
   "coverage_matrix": [
@@ -575,6 +734,51 @@
       "negative_count": 1,
       "represented": true,
       "complete": true
+    },
+    {
+      "id": "DEV-WRITER-10",
+      "key": "meaningful-domain-references",
+      "positive_case_ids": [
+        "meaningful-domain-references-domain-example-positive",
+        "meaningful-domain-references-explained-matrix-positive",
+        "meaningful-domain-references-protocol-identifiers-positive"
+      ],
+      "negative_case_ids": [
+        "meaningful-domain-references-cosmetic-label-expansion-negative",
+        "meaningful-domain-references-opaque-negative"
+      ],
+      "positive_count": 3,
+      "negative_count": 2,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-11",
+      "key": "named-actor-and-action",
+      "positive_case_ids": [
+        "named-actor-and-action-positive"
+      ],
+      "negative_case_ids": [
+        "named-actor-and-action-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1,
+      "represented": true,
+      "complete": true
+    },
+    {
+      "id": "DEV-WRITER-12",
+      "key": "stated-comparison-and-accounting",
+      "positive_case_ids": [
+        "stated-comparison-and-accounting-positive"
+      ],
+      "negative_case_ids": [
+        "stated-comparison-and-accounting-negative"
+      ],
+      "positive_count": 1,
+      "negative_count": 1,
+      "represented": true,
+      "complete": true
     }
   ],
   "coverage": {
@@ -587,12 +791,15 @@
       "DEV-WRITER-06",
       "DEV-WRITER-07",
       "DEV-WRITER-08",
-      "DEV-WRITER-09"
+      "DEV-WRITER-09",
+      "DEV-WRITER-10",
+      "DEV-WRITER-11",
+      "DEV-WRITER-12"
     ],
     "uncovered_contract_ids": [],
-    "covered_count": 9,
-    "total_count": 9,
-    "ratio": "9/9",
+    "covered_count": 12,
+    "total_count": 12,
+    "ratio": "12/12",
     "positive_control_contract_ids": [
       "DEV-WRITER-01",
       "DEV-WRITER-02",
@@ -602,7 +809,10 @@
       "DEV-WRITER-06",
       "DEV-WRITER-07",
       "DEV-WRITER-08",
-      "DEV-WRITER-09"
+      "DEV-WRITER-09",
+      "DEV-WRITER-10",
+      "DEV-WRITER-11",
+      "DEV-WRITER-12"
     ],
     "negative_control_contract_ids": [
       "DEV-WRITER-01",
@@ -613,12 +823,15 @@
       "DEV-WRITER-06",
       "DEV-WRITER-07",
       "DEV-WRITER-08",
-      "DEV-WRITER-09"
+      "DEV-WRITER-09",
+      "DEV-WRITER-10",
+      "DEV-WRITER-11",
+      "DEV-WRITER-12"
     ],
-    "positive_control_count": 9,
-    "negative_control_count": 9,
-    "control_coverage_ratio": "9/9",
-    "complete_count": 9,
-    "complete_ratio": "9/9"
+    "positive_control_count": 12,
+    "negative_control_count": 12,
+    "control_coverage_ratio": "12/12",
+    "complete_count": 12,
+    "complete_ratio": "12/12"
   }
 }

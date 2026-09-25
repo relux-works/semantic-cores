@@ -61,7 +61,13 @@ Every core is split across two planes that never mix at runtime.
 - `cases/` holds labelled examples — inputs and expected judgments — that
   reference invariants **by readable key only**. A case's `label` is either
   `positive` or `negative`; every invariant needs both controls. A case file
-  never contains a contract ID.
+  never contains a contract ID. A case may also carry `samples`: contrastive
+  pairs of concrete texts, one that violates the invariant and one precise
+  rewrite of it in the same language, each pair naming which symptoms of the
+  failure class the violating text carries and whether its subject is held out
+  from the material the invariant was extracted from. The pairs are validated in
+  full whenever they are present (§3b), so a malformed pair is a refusal rather
+  than an ignored field.
 - `reports/` holds resolver coverage output (which contracts have cases,
   which do not) and comparison reports produced against pinned fixtures.
 - `word-choice.json` holds, per target language, the foreign terms that are
@@ -214,6 +220,69 @@ destination is not judged whether it is written in `"…"`, `'…'` or `(…)`; 
 prose, which can produce a false positive but never a clean report on
 gratuitous prose.
 
+## 3b. Judging the evidence mechanically: the case-sample gate, fail-closed
+
+Some invariants change the text in ways no regular expression can decide.
+`named-actor-and-action` and `stated-comparison-and-accounting` are the current
+examples: the research note in
+[`docs/research/comprehension-failures.md`](research/comprehension-failures.md)
+measures the obvious lexical candidate — a placeholder reference expanded by a
+relative clause — across this project's own pinned Russian corpus and finds it
+in prose that reads perfectly well, at a higher density than in the paragraph
+that fails its reader. **No gate in this repository decides whether a text is
+readable, and `tools/gate_case_samples.py` is never run against an article.**
+
+What is decidable is whether the contrastive evidence for such an invariant
+holds up. A case's `samples` pairs are that evidence, and the gate checks each
+pair through the core's own `cases/` directory:
+
+- the declared `language` is supported and its script dominates **both** texts,
+  so a pair always contrasts two texts in one language
+  (`SAMPLE_SCRIPT_MISMATCH`, and `SAMPLE_LANGUAGE_UNSUPPORTED` as a refusal);
+- every declared symptom is one of the named facets of the failure class —
+  `unnamed-referent`, `absent-actor`, `unstated-comparison`,
+  `calqued-causal-chain` — and an unnamed one is refused
+  (`SAMPLE_SYMPTOM_UNKNOWN`) rather than passing as an unchecked declaration;
+- where a symptom is mechanically decidable — only `unnamed-referent` is — the
+  violating text must actually carry it (`SAMPLE_SYMPTOM_ABSENT`) and the
+  rewrite must not (`SAMPLE_SYMPTOM_LEAKED`);
+- every figure and identifier the violating text states — a number, a code
+  span, a `snake_case` token, a token with an inner capital — is still present
+  in the rewrite (`SAMPLE_TERM_DROPPED`), because a rewrite that reads more
+  clearly by dropping a measurement is a different, weaker claim; a digit-group
+  space is normalised first, so `12 000` and `12000` are one figure, and a
+  figure is matched whole, so a dropped `3` is not found inside `13` or `3,5`;
+- the rewrite passes the word-choice gate (§3a) for its language
+  (`SAMPLE_WORD_CHOICE_VIOLATION`), so a "clear alternative" cannot smuggle in
+  a calque;
+- the two sides are not the same text (`SAMPLE_TEXTS_IDENTICAL`);
+- per case, the pairs cover more than one language
+  (`SAMPLE_LANGUAGE_COVERAGE`) and at least one pair is held out
+  (`SAMPLE_HELD_OUT_MISSING`), so an invariant cannot rest entirely on the
+  paragraph it was extracted from or on one language's grammar.
+
+A core with no pair at all is refused (`SAMPLES_MISSING`) rather than reported
+clean, and a malformed pair is refused by the shared case schema, so the case
+validator and this gate cannot disagree about the shape.
+
+Stated bounds. The gate measures pair integrity, not prose quality: a pair whose
+every check passes still says nothing about whether either text reads well, and
+a text that fails no check may be unreadable. Only one of the four symptoms is
+decided from the text; the other three are declarations for a reader or a model
+judge, and the gate deliberately does not infer them. The
+`SAMPLE_SYMPTOM_LEAKED` rule is a property of a labelled control, not a rule for
+prose: published text may legitimately use the placeholder construction, which
+is exactly why the check is confined to pairs. Term preservation is one-way and
+shape-based — it catches a dropped figure or identifier, not a figure that was
+kept and misstated, and a term written only as an ordinary word (`три запроса`)
+is invisible to it; an identifier, unlike a figure, is matched as a substring,
+so `created_at` surviving inside `created_at_index` counts as kept. Whether a
+kept figure is attributed to the right step, or whether the arithmetic between
+two kept figures holds, is a reviewer's judgement and not a check here. The
+held-out flag is a claim by whoever wrote the pair; the
+gate can check that the flag is set on at least one pair, not that the subject is
+genuinely unrelated.
+
 ## 4. Extraction: from research to `CORE.md`
 
 A core is extracted, not authored from a blank page:
@@ -316,7 +385,7 @@ independently of the prose describing it.
 ```
 cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants, no IDs, no eval metadata
 cores/<core>/taxonomy.json    eval plane: stable contract IDs + readable keys + short descriptions
-cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs
+cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs; optional contrastive text pairs
 cores/<core>/word-choice.json eval plane: per-language canonical foreign terms and proper names admitted by the word-choice gate
 cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
 ```

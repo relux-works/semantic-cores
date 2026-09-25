@@ -1,0 +1,10 @@
+{
+  "id": "meaningful-domain-references-protocol-identifiers-positive",
+  "label": "positive",
+  "taxonomy": ["meaningful-domain-references"],
+  "prompt": "Explain a protocol exchange where the literal statuses `202 Accepted`, `409 Conflict`, and the `Retry-After` header are required. Before each identifier, explain what it means in this request/response interaction and what behavior it causes; connect it to the request or response object. Keep the identifiers exact because protocol syntax and traceability require them.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The necessary protocol identifiers remain exact but are introduced with their domain meaning and behavior."
+  }
+}

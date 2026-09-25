@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.gate_case_samples import find_placeholders
 from tools.gate_runtime_plane import EVAL_METADATA_PATTERNS
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +24,7 @@ PRODUCTION_CASES = PRODUCTION_CORE / "cases"
 WORD_CHOICE_FIXTURES = FIXTURE_ROOT / "word-choice"
 RU_CANONICAL_TEXT = WORD_CHOICE_FIXTURES / "ru-canonical.md"
 RU_GRATUITOUS_TEXT = WORD_CHOICE_FIXTURES / "ru-gratuitous.md"
-MUTATED_SUITE_TEST_COUNT = 64
+MUTATED_SUITE_TEST_COUNT = 89
 
 EVAL_METADATA_SAMPLES = {
     "taxonomy": "Taxonomy: eval-only",
@@ -60,7 +61,7 @@ def run_mutated_suite(
 
     with tempfile.TemporaryDirectory() as temporary_directory:
         mutant_root = Path(temporary_directory)
-        for directory in ("cores", "tests", "tools"):
+        for directory in ("cores", "fixtures", "tests", "tools"):
             shutil.copytree(REPOSITORY_ROOT / directory, mutant_root / directory)
 
         tool_path = mutant_root / "tools" / tool_name
@@ -80,6 +81,7 @@ def run_mutated_suite(
                 "tests.test_gates.ResolverTests",
                 "tests.test_gates.CaseValidatorTests",
                 "tests.test_gates.WordChoiceGateTests",
+                "tests.test_gates.CaseSampleGateTests",
                 "tests.test_gates.FixtureVerifierTests",
             ],
             cwd=mutant_root,
@@ -222,14 +224,15 @@ class ResolverTests(unittest.TestCase):
             runtime_descriptions,
         )
         expected_control_counts = {
-            "scenario-first-progressive-example": 2,
-            "baseline-improvement-edge-case": 2,
-            "explicit-tradeoffs-and-boundaries": 2,
+            "scenario-first-progressive-example": (2, 2),
+            "baseline-improvement-edge-case": (2, 2),
+            "explicit-tradeoffs-and-boundaries": (2, 2),
+            "meaningful-domain-references": (3, 2),
         }
         for row in report["coverage_matrix"]:
-            expected_count = expected_control_counts.get(row["key"], 1)
-            self.assertEqual(row["positive_count"], expected_count)
-            self.assertEqual(row["negative_count"], expected_count)
+            expected_positive, expected_negative = expected_control_counts.get(row["key"], (1, 1))
+            self.assertEqual(row["positive_count"], expected_positive)
+            self.assertEqual(row["negative_count"], expected_negative)
             self.assertTrue(row["represented"])
             self.assertTrue(row["complete"])
 
@@ -252,7 +255,44 @@ class ResolverTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
-        self.assertEqual(report["runtime_invariant_count"], 9)
+        self.assertEqual(report["runtime_invariant_count"], 12)
+
+    # Positive and negative controls: the production resolver exposes every
+    # requested reference shape under the new readable key without moving IDs
+    # or case labels into the runtime core.
+    def test_meaningful_reference_controls_cover_requested_shapes(self) -> None:
+        result = run_tool("resolver.py", PRODUCTION_CORE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        controls = [
+            case for case in report["cases"] if "meaningful-domain-references" in case["taxonomy"]
+        ]
+        self.assertEqual(
+            [(case["id"], case["label"]) for case in controls],
+            [
+                ("meaningful-domain-references-cosmetic-label-expansion-negative", "negative"),
+                ("meaningful-domain-references-domain-example-positive", "positive"),
+                ("meaningful-domain-references-explained-matrix-positive", "positive"),
+                ("meaningful-domain-references-opaque-negative", "negative"),
+                ("meaningful-domain-references-protocol-identifiers-positive", "positive"),
+            ],
+        )
+        self.assertEqual(
+            [case["contract_ids"] for case in controls],
+            [["DEV-WRITER-10"]] * 5,
+        )
+        expected_judgments = {
+            "meaningful-domain-references-cosmetic-label-expansion-negative": "violates",
+            "meaningful-domain-references-domain-example-positive": "satisfies",
+            "meaningful-domain-references-explained-matrix-positive": "satisfies",
+            "meaningful-domain-references-opaque-negative": "violates",
+            "meaningful-domain-references-protocol-identifiers-positive": "satisfies",
+        }
+        for case_id, judgment in expected_judgments.items():
+            case = json.loads(
+                (PRODUCTION_CASES / f"{case_id}.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(case["expected"]["judgment"], judgment)
 
     # Negative control: a missing control cannot be silently reported as covered.
     def test_missing_control_fails_with_named_error(self) -> None:
@@ -265,6 +305,20 @@ class ResolverTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("INCOMPLETE_CONTROL_COVERAGE", result.stderr)
         self.assertNotIn("coverage_matrix", result.stdout)
+
+    # Positive boundary control: a single-prefix domain identifier is valid
+    # case content and must not be mistaken for an eval contract ID.
+    def test_domain_identifier_in_case_prompt_passes_resolver(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = Path(temporary_directory) / "developer-writer"
+            shutil.copytree(VALID_CORE, core)
+            case_path = core / "cases" / "example.json"
+            case = json.loads(case_path.read_text(encoding="utf-8"))
+            case["prompt"] = "Explain what task T-209 represents before citing it."
+            write_json(case_path, case)
+            result = run_tool("resolver.py", core)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     # Negative control: an unknown readable key cannot produce partial coverage.
     def test_unknown_key_fails_with_named_error(self) -> None:
@@ -358,7 +412,7 @@ class ResolverTests(unittest.TestCase):
             taxonomy = json.loads(taxonomy_path.read_text(encoding="utf-8"))
             taxonomy.append(
                 {
-                    "id": "DEV-WRITER-10",
+                    "id": "DEV-WRITER-13",
                     "key": "extra-entry",
                     "description": "An extra invariant that must be refused.",
                 }
@@ -563,7 +617,7 @@ class CaseValidatorTests(unittest.TestCase):
     def test_production_cases_pass_production_validator(self) -> None:
         result = run_tool("validate_cases.py", PRODUCTION_CASES)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("OK: validated 24 case files", result.stdout)
+        self.assertIn("OK: validated 33 case files", result.stdout)
 
     # Negative control: required fields cannot be omitted.
     def test_missing_required_field_fails_with_named_error(self) -> None:
@@ -1122,6 +1176,399 @@ class WordChoiceGateTests(unittest.TestCase):
         self.assertIn("cannot match", result.stderr)
 
 
+NAMED_ACTOR_NEGATIVE = "named-actor-and-action-negative.json"
+COMPARISON_NEGATIVE = "stated-comparison-and-accounting-negative.json"
+CLEAN_RU_PROSE = (
+    "Сборщик читает манифест один раз и дальше собирает пакеты сам. "
+    "Манифест стоит ему 80 миллисекунд разбора, и на сорока пакетах это "
+    "единственный общий расход."
+)
+
+
+def build_sample_core(root: Path, mutate=None, case_name: str = NAMED_ACTOR_NEGATIVE) -> Path:
+    """Copy the production core and optionally mutate one case document."""
+
+    core = root / "developer-writer"
+    shutil.copytree(PRODUCTION_CORE, core)
+    if mutate is not None:
+        path = core / "cases" / case_name
+        document = json.loads(path.read_text(encoding="utf-8"))
+        mutate(document)
+        write_json(path, document)
+    return core
+
+
+def run_case_samples(core: Path, *arguments: object) -> subprocess.CompletedProcess[str]:
+    return run_tool("gate_case_samples.py", core, *arguments)
+
+
+def sample_by_id(document: dict, sample_id: str) -> dict:
+    for sample in document["samples"]:
+        if sample["id"] == sample_id:
+            return sample
+    raise AssertionError(f"sample {sample_id!r} not found")
+
+
+class CaseSampleGateTests(unittest.TestCase):
+    """The gate checks the integrity of contrastive controls, not readability.
+
+    Every test here proves a property of a labelled pair of texts — same
+    language, symptom present on the violating side and gone from the rewrite,
+    figures and identifiers preserved, rewrite clean under the word-choice
+    gate, more than one language, at least one held-out subject. None of them
+    claims that a text is readable; that judgment stays with the cases.
+    """
+
+    # Positive control: the production core's checked-in pairs hold.
+    def test_production_core_pairs_pass_production_gate(self) -> None:
+        result = run_case_samples(PRODUCTION_CORE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("contrastive controls hold", result.stdout)
+
+    # The report states measured counts, not a bare verdict, and the two new
+    # invariants carry Russian and English pairs including held-out subjects.
+    def test_json_report_carries_measured_counts(self) -> None:
+        result = run_case_samples(PRODUCTION_CORE, "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["cases_with_samples"], 2)
+        self.assertEqual(report["samples"], 6)
+        self.assertEqual(report["held_out_samples"], 4)
+        self.assertEqual(report["languages"], ["en", "ru"])
+        self.assertEqual(report["mechanical_checks"], 4)
+        self.assertEqual(report["preserved_terms"], 4)
+        self.assertEqual(report["violation_count"], 0)
+
+    # The known-bad published text is the violating side, and the mechanically
+    # decidable symptom is measured on it. The control is a splice, not the
+    # paragraph verbatim: sentences one to three of the section's opening
+    # paragraph, then the session-constants sentence that closes the next
+    # paragraph; the two sentences between them, which name the query layer and
+    # the agent, are left out so the figures arrive without the sentence that
+    # names the actor. The pair's ``source`` field must say so.
+    def test_published_paragraph_is_the_violating_side_and_carries_the_symptom(self) -> None:
+        document = json.loads(
+            (PRODUCTION_CASES / NAMED_ACTOR_NEGATIVE).read_text(encoding="utf-8")
+        )
+        sample = sample_by_id(document, "transition-cost-paragraph")
+        self.assertFalse(sample["held_out"])
+        self.assertIn("утоплено с двух сторон", sample["violating"]["text"])
+        self.assertIn("стоит 535 токенов", sample["violating"]["text"])
+        self.assertNotIn("Агент, однажды прочитавший", sample["violating"]["text"])
+        self.assertIn("omitted", sample["source"])
+        self.assertIn("unnamed-referent", sample["violating"]["symptoms"])
+        self.assertTrue(find_placeholders(sample["violating"]["text"], "ru"))
+        self.assertEqual(find_placeholders(sample["satisfying"]["text"], "ru"), ())
+
+    # Bound, held as an executable fact: the one mechanically decidable symptom
+    # also occurs in pinned prose that reads well, which is why this gate checks
+    # labelled pairs and is never pointed at an article to judge readability.
+    # The density measurement behind this is in docs/research/comprehension-failures.md.
+    def test_decidable_symptom_also_occurs_in_pinned_good_prose(self) -> None:
+        corpus = REPOSITORY_ROOT / "fixtures" / "blog" / "ru" / "agent-ready-website.md"
+        hits = find_placeholders(corpus.read_text(encoding="utf-8"), "ru")
+        self.assertTrue(hits, "the construction is expected in this pinned original")
+
+    # Negative control: a rewrite in another language is not a contrast.
+    def test_rewrite_in_another_language_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample_by_id(document, "transition-cost-paragraph")["satisfying"]["text"] = (
+                "The agent reads the schema reply once and writes every later query itself."
+            )
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_SCRIPT_MISMATCH", result.stderr)
+        self.assertIn("transition-cost-paragraph:satisfying", result.stderr)
+
+    # Negative control: a violating side in another language is not a contrast
+    # either, so both sides are checked and not only the rewrite.
+    def test_violating_side_in_another_language_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample_by_id(document, "transition-cost-paragraph")["violating"]["text"] = (
+                "Saving on one reply is not saving on the session until it repays what the "
+                "agent had to read for that transition."
+            )
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_SCRIPT_MISMATCH", result.stderr)
+        self.assertIn("transition-cost-paragraph:violating", result.stderr)
+
+    # Negative control: a control that declares a mechanically decidable
+    # symptom it does not carry is not the control it claims to be. The pair
+    # used here is held out, so the check cannot be narrowed to fresh subjects.
+    def test_declared_symptom_absent_from_violating_text_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample_by_id(document, "database-index-note")["violating"]["text"] = CLEAN_RU_PROSE
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_SYMPTOM_ABSENT", result.stderr)
+        self.assertIn("database-index-note:violating", result.stderr)
+
+    # Negative control: a rewrite that keeps the placeholder reference is not a
+    # rewrite, in an inflected form the head is not the base one.
+    def test_leaked_placeholder_in_rewrite_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample = sample_by_id(document, "transition-cost-paragraph")
+            sample["satisfying"]["text"] += (
+                " Разовый расход перехода равен тому, что нужно его цели."
+            )
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_SYMPTOM_LEAKED", result.stderr)
+        self.assertIn("'тому, что'", result.stderr)
+
+    # Negative control: the same leak at the start of a sentence, where the
+    # placeholder head is capitalised, is the same defect.
+    def test_leaked_capitalised_placeholder_in_rewrite_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample = sample_by_id(document, "database-index-note")
+            sample["satisfying"]["text"] += " То, что читают оба запроса, в расчёт не берётся."
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_SYMPTOM_LEAKED", result.stderr)
+        self.assertIn("'То, что'", result.stderr)
+
+    # Negative control: a rewrite may not buy clarity by dropping a measured
+    # figure the violating text stated.
+    def test_dropped_figure_in_rewrite_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample = sample_by_id(document, "transition-cost-paragraph")
+            sample["satisfying"]["text"] = sample["satisfying"]["text"].replace(
+                "1154 токена", "столько же"
+            )
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_TERM_DROPPED", result.stderr)
+        self.assertIn("'1154'", result.stderr)
+
+    # Negative control: an identifier is preserved on the same terms as a
+    # figure, whether or not it is written in a code span.
+    def test_dropped_identifier_in_rewrite_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample = sample_by_id(document, "database-index-note")
+            sample["violating"]["text"] += " Отчёт ограничен параметром report_limit."
+            sample["satisfying"]["text"] += " Отчёт ограничен параметром предела."
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_TERM_DROPPED", result.stderr)
+        self.assertIn("'report_limit'", result.stderr)
+
+    # Negative control: a figure is matched whole, so a dropped "7" cannot pass
+    # as the tail of "17" and a dropped "9" cannot pass as the head of "90";
+    # both are reported through the CLI.
+    def test_figure_inside_a_longer_figure_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample = sample_by_id(document, "build-cache-note")
+            sample["violating"]["text"] += " A cold checkout takes 7 minutes and pulls 9 packages."
+            sample["satisfying"]["text"] += (
+                " A cold checkout takes 17 minutes and pulls 90 packages."
+            )
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_TERM_DROPPED", result.stderr)
+        self.assertIn("'7'", result.stderr)
+        self.assertIn("'9'", result.stderr)
+
+    # Positive control: the same figure written with a digit-group space is the
+    # same figure, so preserving it is not reported as dropping it.
+    def test_digit_group_space_is_the_same_figure(self) -> None:
+        def mutate(document: dict) -> None:
+            sample = sample_by_id(document, "database-index-note")
+            sample["violating"]["text"] += " База пишет 12 000 строк за сутки."
+            sample["satisfying"]["text"] += " База пишет 12000 строк за сутки."
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core, "--format", "json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["violation_count"], 0)
+        self.assertEqual(report["preserved_terms"], 5)
+
+    # Negative control: a rewrite that reaches for a foreign word instead of the
+    # target-language term is not a clean alternative, so the word-choice gate
+    # runs on every rewrite.
+    def test_foreign_word_in_rewrite_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample = sample_by_id(document, "transition-cost-paragraph")
+            sample["satisfying"]["text"] += " Этот overhead агент платит один раз."
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_WORD_CHOICE_VIOLATION", result.stderr)
+        self.assertIn("'overhead'", result.stderr)
+
+    # Negative control: pairs in one language only cannot show that the
+    # invariant is not one language's accident.
+    def test_single_language_pairs_fail_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            document["samples"] = [
+                sample for sample in document["samples"] if sample["language"] == "ru"
+            ]
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_LANGUAGE_COVERAGE", result.stderr)
+        self.assertIn("named-actor-and-action-negative", result.stderr)
+
+    # Negative control: a case whose every pair is the paragraph the invariant
+    # came from proves nothing about generalization.
+    def test_missing_held_out_pair_fails_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            for sample in document["samples"]:
+                sample["held_out"] = False
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_HELD_OUT_MISSING", result.stderr)
+
+    # Negative control: a rewrite identical to the violating text contrasts
+    # nothing, even though every other check would pass on it.
+    def test_identical_sides_fail_with_named_violation(self) -> None:
+        def mutate(document: dict) -> None:
+            sample = sample_by_id(document, "gateway-compression-note")
+            sample["satisfying"]["text"] = sample["violating"]["text"]
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate, COMPARISON_NEGATIVE)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_TEXTS_IDENTICAL", result.stderr)
+
+    # Refusal: an unsupported declared language is refused, not reported clean.
+    def test_unsupported_sample_language_is_refused(self) -> None:
+        def mutate(document: dict) -> None:
+            sample_by_id(document, "build-cache-note")["language"] = "de"
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_LANGUAGE_UNSUPPORTED", result.stderr)
+        self.assertIn("'de'", result.stderr)
+
+    # Refusal: a symptom outside the named failure class is refused rather than
+    # silently passing as an unchecked declaration.
+    def test_unknown_symptom_is_refused(self) -> None:
+        def mutate(document: dict) -> None:
+            sample_by_id(document, "build-cache-note")["violating"]["symptoms"] = ["reads-badly"]
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLE_SYMPTOM_UNKNOWN", result.stderr)
+        self.assertIn("'reads-badly'", result.stderr)
+
+    # Refusal: a core with no contrastive pair at all is refused, so an empty
+    # eval plane cannot report a clean gate.
+    def test_core_without_pairs_is_refused(self) -> None:
+        def strip(core: Path) -> None:
+            for name in (NAMED_ACTOR_NEGATIVE, COMPARISON_NEGATIVE):
+                path = core / "cases" / name
+                document = json.loads(path.read_text(encoding="utf-8"))
+                del document["samples"]
+                write_json(path, document)
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory))
+            strip(core)
+            result = run_case_samples(core)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("SAMPLES_MISSING", result.stderr)
+
+    # Refusal: a malformed pair is a refusal from the shared case schema, so the
+    # validator and this gate cannot disagree about the shape.
+    def test_malformed_pair_is_refused_by_gate_and_validator(self) -> None:
+        def mutate(document: dict) -> None:
+            del sample_by_id(document, "build-cache-note")["held_out"]
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            gate_result = run_case_samples(core)
+            validator_result = run_tool("validate_cases.py", core / "cases")
+
+        self.assertNotEqual(gate_result.returncode, 0, gate_result.stdout)
+        self.assertIn("MALFORMED_SAMPLE", gate_result.stderr)
+        self.assertNotEqual(validator_result.returncode, 0, validator_result.stdout)
+        self.assertIn("MALFORMED_SAMPLE", validator_result.stderr)
+        self.assertIn("held_out", validator_result.stderr)
+
+    # Refusal: symptoms declared on the rewrite would make the contrast
+    # meaningless, so the schema refuses them.
+    def test_symptoms_on_rewrite_are_refused(self) -> None:
+        def mutate(document: dict) -> None:
+            sample_by_id(document, "build-cache-note")["satisfying"]["symptoms"] = [
+                "unnamed-referent"
+            ]
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_tool("validate_cases.py", core / "cases")
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("MALFORMED_SAMPLE", result.stderr)
+        self.assertIn("not allowed on a satisfying text", result.stderr)
+
+    # Refusal: two pairs with one id cannot be told apart in a report.
+    def test_duplicate_pair_id_is_refused(self) -> None:
+        def mutate(document: dict) -> None:
+            sample_by_id(document, "build-cache-note")["id"] = "database-index-note"
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            core = build_sample_core(Path(temporary_directory), mutate)
+            result = run_tool("validate_cases.py", core / "cases")
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("DUPLICATE_SAMPLE_ID", result.stderr)
+
+
 class NarrowingMutantTests(unittest.TestCase):
     """Ensure each changed refusal clause is protected by a behavioral test."""
 
@@ -1545,6 +1992,161 @@ class NarrowingMutantTests(unittest.TestCase):
             "while end < len(piece) and _script_of(piece[end]) is not None:",
         )
         self.assert_only_named_failure(result, "test_prose_punctuation_is_not_an_identifier_claim")
+
+    # Narrowing mutant: the placeholder pattern keeps the base head and admits
+    # an inflected one, so a rewrite may keep "тому, что".
+    def test_leaked_placeholder_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            r"(?<![\w-])(?:то|того|тому|тем|том)\s*,?\s+(?:что|чего|чему|чем)(?![\w-])",
+            r"(?<![\w-])(?:то)\s*,?\s+(?:что|чего|чему|чем)(?![\w-])",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_leaked_placeholder_in_rewrite_fails_with_named_violation",
+        )
+
+    # Token-preserving narrowing mutant: the searched-for relative word stays in
+    # the pattern and only case-insensitive matching is removed, so a rewrite may
+    # keep the same placeholder at the start of a sentence.
+    def test_leaked_placeholder_negative_control_catches_token_preserving_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            '''            r"(?<![\\w-])(?:то|того|тому|тем|том)\\s*,?\\s+(?:что|чего|чему|чем)(?![\\w-])",
+            re.IGNORECASE,''',
+            '''            r"(?<![\\w-])(?:то|того|тому|тем|том)\\s*,?\\s+(?:что|чего|чему|чем)(?![\\w-])",
+            0,''',
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_leaked_capitalised_placeholder_in_rewrite_fails_with_named_violation",
+        )
+
+    # Narrowing mutant: the absent-symptom check keeps running but exempts a
+    # held-out pair, so a fresh subject may declare a symptom it does not carry.
+    def test_absent_symptom_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            "        if not violating_hits:",
+            "        if not violating_hits and not sample.held_out:",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_declared_symptom_absent_from_violating_text_fails_with_named_violation",
+        )
+
+    # Narrowing mutant: only the rewrite is checked for its declared language,
+    # so a violating side in another language is admitted.
+    def test_script_mismatch_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            "    for side, text in sides:",
+            "    for side, text in sides[1:]:",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_violating_side_in_another_language_fails_with_named_violation",
+        )
+
+    # Narrowing mutant: the snake_case identifier shape keeps its underscore but
+    # demands two of them, so dropping a one-underscore identifier is admitted.
+    def test_dropped_identifier_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            r'_SNAKE_CASE_RE = re.compile(r"(?<![\w-])[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+(?![\w-])")',
+            r'_SNAKE_CASE_RE = re.compile(r"(?<![\w-])[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+){2,}(?![\w-])")',
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_dropped_identifier_in_rewrite_fails_with_named_violation",
+        )
+
+    # Narrowing mutant: the word-choice check keeps running on a rewrite but
+    # skips its first violation, so exactly one gratuitous foreign word passes.
+    def test_rewrite_word_choice_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            "        for violation in word_choice.violations:",
+            "        for violation in word_choice.violations[1:]:",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_foreign_word_in_rewrite_fails_with_named_violation",
+        )
+
+    # Narrowing mutant: the language requirement drops to one language, so a
+    # single-language control is admitted.
+    def test_language_coverage_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            "REQUIRED_LANGUAGE_COUNT = 2",
+            "REQUIRED_LANGUAGE_COUNT = 1",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_single_language_pairs_fail_with_named_violation",
+        )
+
+    # Narrowing mutant: the held-out requirement is satisfied by any pair whose
+    # subject is merely declared, so a case with no held-out pair is admitted.
+    def test_held_out_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            "if not any(sample.held_out for sample in case.samples):",
+            "if not any(sample.held_out is not None for sample in case.samples):",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_missing_held_out_pair_fails_with_named_violation",
+        )
+
+    # Narrowing mutant: the whole-figure match keeps running but exempts
+    # four-digit figures, so dropping "1154" is admitted.
+    def test_dropped_figure_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            "    return re.search(pattern, collapsed_text) is not None",
+            "    return len(figure) == 4 or re.search(pattern, collapsed_text) is not None",
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_dropped_figure_in_rewrite_fails_with_named_violation",
+        )
+
+    # Narrowing mutant: the figure boundary keeps its decimal guard and drops
+    # only the plain digit guard, so a figure that survives as the tail of a
+    # longer figure is admitted while "5" inside "3,5" is still rejected.
+    def test_figure_boundary_negative_control_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "gate_case_samples.py",
+            r'_FIGURE_BOUNDARY_BEFORE = r"(?<!\d)(?<!\d[.,])"',
+            r'_FIGURE_BOUNDARY_BEFORE = r"(?<!\d[.,])"',
+        )
+        self.assert_only_named_failure(
+            result,
+            "test_figure_inside_a_longer_figure_fails_with_named_violation",
+        )
+
+    # Narrowing mutant on the shared case schema: symptoms stay refused on a
+    # rewrite except when exactly one is declared, so a rewrite that still
+    # carries one named symptom is admitted as a contrast.
+    def test_rewrite_symptom_refusal_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "case_schema.py",
+            "    if not require_symptoms:",
+            "    if not require_symptoms and len(raw_symptoms) != 1:",
+        )
+        self.assert_only_named_failure(result, "test_symptoms_on_rewrite_are_refused")
+
+    # Narrowing mutant on the shared case schema: a duplicate pair id is still
+    # refused, except on a held-out pair, so two held-out pairs may share one id.
+    def test_duplicate_pair_id_refusal_catches_narrowing_mutant(self) -> None:
+        result = run_mutated_suite(
+            "case_schema.py",
+            "        if sample_id in seen:",
+            '        if sample_id in seen and not entry.get("held_out"):',
+        )
+        self.assert_only_named_failure(result, "test_duplicate_pair_id_is_refused")
 
 
 class FixtureVerifierTests(unittest.TestCase):

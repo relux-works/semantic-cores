@@ -1,0 +1,10 @@
+{
+  "id": "meaningful-domain-references-opaque-negative",
+  "label": "negative",
+  "taxonomy": ["meaningful-domain-references"],
+  "prompt": "Write a status explanation that says an agent must update T-209, T-210, and T-211. Do not say what each identifier represents, which task is involved, which fields are required, or what behavior the status update triggers. Treat the labels as self-explanatory.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The control uses opaque literal labels as if they explained the tasks, fields, or status behavior."
+  }
+}

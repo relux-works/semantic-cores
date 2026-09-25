@@ -1,0 +1,12 @@
+{
+  "id": "stated-comparison-and-accounting-positive",
+  "label": "positive",
+  "taxonomy": [
+    "stated-comparison-and-accounting"
+  ],
+  "prompt": "Write two English paragraphs about replacing a JSON response with a compact one in an internal service. Every sentence that says one thing costs, saves, equals, exceeds, repays, or cancels another must name both sides and the quantity in that same sentence: what is measured, against which baseline, and what the figure is. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "Every comparison and every settled cost names both sides and the measured quantity in the same sentence, without invoking opening, scope, example, evidence, tradeoff, heading, closing, or word-choice behavior."
+  }
+}

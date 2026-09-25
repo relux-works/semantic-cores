@@ -1,0 +1,10 @@
+{
+  "id": "meaningful-domain-references-explained-matrix-positive",
+  "label": "positive",
+  "taxonomy": ["meaningful-domain-references"],
+  "prompt": "Write a test guide that refers to cases 1, 2, and 3 only through an adjacent table or matrix mapping each case to its domain object, input, expected behavior, and failure it catches. Explain the mapping before using the case references, then say how each case supports the claim. Do not use the case numbers as unexplained evidence.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "The case references have an accessible mapping to domain objects, behavior, and failure meaning."
+  }
+}

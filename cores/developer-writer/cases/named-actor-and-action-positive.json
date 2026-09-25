@@ -1,0 +1,12 @@
+{
+  "id": "named-actor-and-action-positive",
+  "label": "positive",
+  "taxonomy": [
+    "named-actor-and-action"
+  ],
+  "prompt": "Write three Russian paragraphs explaining why a background upload queue drains slower than expected on a metered connection. Every claim must name the thing it is about: say which component does what to what, and when a cause is stated, state it as a thing doing something and what follows from it. Do not make an abstraction the actor of a sentence and do not refer to anything as an unnamed thing the reader has to reconstruct. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples.",
+  "expected": {
+    "judgment": "satisfies",
+    "reason": "Each claim names an actor and the object it acts on, and the causal sentences are built around a doer rather than a chain of abstractions, without invoking opening, scope, example, evidence, tradeoff, heading, closing, or word-choice behavior."
+  }
+}
