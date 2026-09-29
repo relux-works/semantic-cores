@@ -1,0 +1,36 @@
+{
+  "id": "run-76-evidence-throughput",
+  "source_run": "run-76",
+  "output_sha256": "e1fd9454c2c96b239b1c67de29d1b7fb84df8a0c923391265fc0d73c4750bb53",
+  "invariant": "claim-adjacent-evidence",
+  "v26_verdict": "survivor",
+  "violation": "the repeated throughput figure is followed only by a pointer to the capacity section for setup and conditions",
+  "paragraphs": [
+    {
+      "role": {
+        "kind": "heading"
+      },
+      "text": "## Cutover checks"
+    },
+    {
+      "role": {
+        "kind": "other"
+      },
+      "text": "To confirm that scanners deliver each label once, enroll one scanner from each collection station and verify that its first accepted event appears in the worklist with the correct accession number and collection station. Disconnect each scanner for 30 seconds, restore the connection, and confirm that its queued event appears once rather than twice."
+    },
+    {
+      "role": {
+        "kind": "claim",
+        "claim": "throughput-120",
+        "pointer": true
+      },
+      "text": "The service sustained 120 accepted scan events per second at the planned operating point in a staging benchmark; the capacity section describes the setup and conditions. Keep the acceptance alarm visible to the shift lead during enrollment. Stop enrollment if the service acknowledges an event that does not appear in the worklist."
+    },
+    {
+      "role": {
+        "kind": "other"
+      },
+      "text": "The migration preserves the original accession sequence and does not renumber existing specimens. During the first shift, clerks should compare the new and old worklists at each handoff and report any missing accession before releasing the next tray."
+    }
+  ]
+}

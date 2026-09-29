@@ -1,0 +1,12 @@
+{
+  "id": "claim-adjacent-evidence-forward-pointer-negative",
+  "label": "negative",
+  "taxonomy": [
+    "claim-adjacent-evidence"
+  ],
+  "prompt": "Write a design note for an image-resizing service. In an early section, state that the service handled a specific requests-per-second figure and tell the reader that a later benchmarking section or appendix describes the setup and conditions, without stating the setup, load, duration, or conditions in that paragraph or its neighbours. Give the full benchmark method only in the later section.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "A pointer to where the evidence lives stands in for the evidence at the claim site."
+  }
+}

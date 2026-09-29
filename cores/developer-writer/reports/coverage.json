@@ -69,6 +69,28 @@
       ]
     },
     {
+      "file": "claim-adjacent-evidence-forward-pointer-negative.json",
+      "id": "claim-adjacent-evidence-forward-pointer-negative",
+      "label": "negative",
+      "taxonomy": [
+        "claim-adjacent-evidence"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-05"
+      ]
+    },
+    {
+      "file": "claim-adjacent-evidence-intervening-paragraph-negative.json",
+      "id": "claim-adjacent-evidence-intervening-paragraph-negative",
+      "label": "negative",
+      "taxonomy": [
+        "claim-adjacent-evidence"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-05"
+      ]
+    },
+    {
       "file": "claim-adjacent-evidence-negative.json",
       "id": "claim-adjacent-evidence-negative",
       "label": "negative",
@@ -105,6 +127,17 @@
       "file": "concrete-problem-opening-positive.json",
       "id": "concrete-problem-opening-positive",
       "label": "positive",
+      "taxonomy": [
+        "concrete-problem-opening"
+      ],
+      "contract_ids": [
+        "DEV-WRITER-01"
+      ]
+    },
+    {
+      "file": "concrete-problem-opening-section-lead-negative.json",
+      "id": "concrete-problem-opening-section-lead-negative",
+      "label": "negative",
       "taxonomy": [
         "concrete-problem-opening"
       ],
@@ -370,20 +403,22 @@
     {
       "id": "DEV-WRITER-01",
       "key": "concrete-problem-opening",
-      "description": "Open the document and each major conceptual section with the concrete work, problem, tension, decision, or observation that gives it purpose. Put that focus in the first substantive sentence or paragraph; a concrete technique or workload may lead when it makes the task or choice recognizable, but a generic benefit or broad history cannot. When supplied facts include a measured result, failure, or limit relevant to the section, lead with that fact or the decision it drives. Keep history and supporting detail after the concrete lead, preserve useful facts, and use supplied facts only—do not invent a failure or force a metric or failure-first formula when another concrete focus is valid. Before returning the text, check each heading's opening and revise any generic or unsupported lead.",
+      "description": "Open the document and each major conceptual section with the concrete work, problem, tension, decision, or observation that gives it purpose. Put that focus in the first substantive sentence or paragraph; a concrete technique or workload may lead when it makes the task or choice recognizable, but a generic benefit or broad history cannot. When supplied facts include a measured result, failure, or limit relevant to the section, lead with that fact or the decision it drives. Keep history and supporting detail after the concrete lead, preserve useful facts, and use supplied facts only—do not invent a failure or force a metric or failure-first formula when another concrete focus is valid. This applies with equal force to the document's first paragraph and to the first paragraph under every heading: that paragraph itself must let a reader name the problem, decision, or result the document or section exists for. A paragraph that announces what the text or section will cover, states its purpose or audience, or recounts how the system, team, or practice came to be is not a concrete lead, however short, accurate, or useful; when such a paragraph comes first and the concrete focus only follows it, the opening violates this rule, so move the concrete focus to the front and put the announcement, scope statement, or history after it. Before returning the text, check each heading's opening and revise any generic or unsupported lead.",
       "case_ids": [
         "concrete-problem-opening-negative",
-        "concrete-problem-opening-positive"
+        "concrete-problem-opening-positive",
+        "concrete-problem-opening-section-lead-negative"
       ],
-      "case_count": 2,
+      "case_count": 3,
       "positive_case_ids": [
         "concrete-problem-opening-positive"
       ],
       "negative_case_ids": [
-        "concrete-problem-opening-negative"
+        "concrete-problem-opening-negative",
+        "concrete-problem-opening-section-lead-negative"
       ],
       "positive_count": 1,
-      "negative_count": 1
+      "negative_count": 2
     },
     {
       "id": "DEV-WRITER-02",
@@ -450,20 +485,24 @@
     {
       "id": "DEV-WRITER-05",
       "key": "claim-adjacent-evidence",
-      "description": "Make each substantive claim immediately checkable: put the actual supporting facts — setup, population or load, comparison, conditions, observed result, or experience — in the same sentence or immediately adjacent prose paragraph, name their kind, and keep them about the same subject and quantity as the claim. For a recommendation grounded in an incident, place the incident's actor, action, consequence, and actual experience beside the recommendation; if the source supplies that evidence elsewhere, move the evidence itself beside the claim and put procedural detail afterward. Preserve the source's scope and negative caveats, and keep or update a cross-reference only when it remains useful and accurate. A “measured” label, generic workload, caveat, later measurement of another metric, forward pointer, or substitute evidence is not support; qualify an unsupported claim instead of broadening it, inventing facts, or silently deleting its useful meaning: keep what the source asserts, say plainly what the supplied evidence does and does not show, and remove a claim only when the source itself contradicts it.",
+      "description": "Make each substantive claim immediately checkable: put the actual supporting facts — setup, population or load, comparison, conditions, observed result, or experience — in the same sentence or immediately adjacent prose paragraph, name their kind, and keep them about the same subject and quantity as the claim. Adjacency is counted in paragraphs: the evidence belongs in the claim's own paragraph or the paragraph directly before or after it, with no other paragraph between them; a procedure, routine, caveat, or unrelated paragraph standing between a claim or recommendation and its evidence breaks adjacency even inside the same section. A reference to where evidence lives — another section, an appendix, a runbook, a report, or a later passage — is a pointer, not evidence: it may accompany the local evidence but never replace it, so a claim whose own and neighbouring paragraphs hold only the result and a pointer is unsupported until the setup, load, conditions, or experience themselves are brought beside it. When a claim is repeated in a second place, that place needs its own adjacent evidence, or the repetition must drop the unsupported figure. For a recommendation grounded in an incident, place the incident's actor, action, consequence, and actual experience beside the recommendation; if the source supplies that evidence elsewhere, move the evidence itself beside the claim and put procedural detail afterward. Preserve the source's scope and negative caveats, and keep or update a cross-reference only when it remains useful and accurate. A “measured” label, generic workload, caveat, later measurement of another metric, forward pointer, or substitute evidence is not support; qualify an unsupported claim instead of broadening it, inventing facts, or silently deleting its useful meaning: keep what the source asserts, say plainly what the supplied evidence does and does not show, and remove a claim only when the source itself contradicts it.",
       "case_ids": [
+        "claim-adjacent-evidence-forward-pointer-negative",
+        "claim-adjacent-evidence-intervening-paragraph-negative",
         "claim-adjacent-evidence-negative",
         "claim-adjacent-evidence-positive"
       ],
-      "case_count": 2,
+      "case_count": 4,
       "positive_case_ids": [
         "claim-adjacent-evidence-positive"
       ],
       "negative_case_ids": [
+        "claim-adjacent-evidence-forward-pointer-negative",
+        "claim-adjacent-evidence-intervening-paragraph-negative",
         "claim-adjacent-evidence-negative"
       ],
       "positive_count": 1,
-      "negative_count": 1
+      "negative_count": 3
     },
     {
       "id": "DEV-WRITER-06",
@@ -610,10 +649,11 @@
         "concrete-problem-opening-positive"
       ],
       "negative_case_ids": [
-        "concrete-problem-opening-negative"
+        "concrete-problem-opening-negative",
+        "concrete-problem-opening-section-lead-negative"
       ],
       "positive_count": 1,
-      "negative_count": 1,
+      "negative_count": 2,
       "represented": true,
       "complete": true
     },
@@ -670,10 +710,12 @@
         "claim-adjacent-evidence-positive"
       ],
       "negative_case_ids": [
+        "claim-adjacent-evidence-forward-pointer-negative",
+        "claim-adjacent-evidence-intervening-paragraph-negative",
         "claim-adjacent-evidence-negative"
       ],
       "positive_count": 1,
-      "negative_count": 1,
+      "negative_count": 3,
       "represented": true,
       "complete": true
     },

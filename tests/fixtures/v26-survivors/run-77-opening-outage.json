@@ -1,0 +1,28 @@
+{
+  "id": "run-77-opening-outage",
+  "source_run": "run-77",
+  "output_sha256": "b36ff044495d8728203892613d26cbb134378b4a54e4dd484987fecda62e2220",
+  "invariant": "concrete-problem-opening",
+  "v26_verdict": "survivor",
+  "violation": "the document's first paragraph announces coverage; the outage comes second",
+  "paragraphs": [
+    {
+      "role": {
+        "kind": "heading"
+      },
+      "text": "# Consolidating the Vineyard Valve Command Log"
+    },
+    {
+      "role": {
+        "kind": "announcement"
+      },
+      "text": "This note explains how the vineyard cooperative consolidates valve commands and gateway acknowledgments, checks harvest readiness, and operates and recovers its irrigation system. It focuses on the command-log migration and the operating guidance for 42 valve groups across three vineyard blocks, each reporting through a field gateway."
+    },
+    {
+      "role": {
+        "kind": "concrete"
+      },
+      "text": "During Tuesday’s controller deployment, the eastern block lost valve commands for 18 minutes because the new relay rejected timestamps without a zone identifier. The old controller kept the western block running, and staff restored eastern service by routing commands through the previous relay. The consolidated log is intended to give the irrigation crew one auditable record of operator commands and gateway acknowledgments before the harvest schedule increases overnight activity."
+    }
+  ]
+}
