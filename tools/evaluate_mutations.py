@@ -96,11 +96,39 @@ JUDGE_PRESERVATION_GUIDANCE = (
     "contains a number that belongs to a different ledger item, list it in "
     "numeric_owners as {ledger_id, token}; never delegate a number that this "
     "item's own source evidence contains, and use an empty array otherwise. "
+    "NUMERIC ACCOUNTING FOR OVER-BROAD QUOTES: before returning, list every "
+    "number in each fact_inventory output_quote, including counts such as "
+    "10,000 or 3,600 and baselines such as 800 and 600 milliseconds. Each such "
+    "number must be accounted for in exactly one of three ways, checked in this "
+    "order. (1) If this item's own source_evidence contains the number, write "
+    "it into the output_facts of an atomic entry that uses that same "
+    "output_quote; it may not be delegated. (2) Otherwise, if another ledger "
+    "item of this judgment (any anchor or useful-content id listed in the "
+    "private input, including another instance's items) has source_evidence "
+    "containing the number, add {\"ledger_id\": that id, \"token\": the number "
+    "as written in the quote} to numeric_owners on an entry that uses that "
+    "output_quote; one token per object. (3) Otherwise shorten output_quote "
+    "until the number is no longer inside it. A number that is neither "
+    "restated in output_facts nor declared in numeric_owners makes the whole "
+    "judgment invalid, even when the item is otherwise preserved. "
+    "numeric_owners.ledger_id is never the id of the item you are judging: a "
+    "number that belongs to the current item goes into output_facts instead. "
+    "The same accounting applies on the source side: every number in a "
+    "fact_inventory source_quote must appear in the source_facts of an entry "
+    "that uses that same source_quote (numeric_owners covers output quotes "
+    "only). Copy each fact_inventory output_quote character for character "
+    "from editor_output, never from memory or from the source wording. "
     "Label a value that the complete source derives by rounding its own "
     "reported measurement as derived-rounded, not estimated or target, and "
     "label constants that only appear in a calculation as formula-input. "
     "The seeded repair verdict and the preservation verdict are separate: an "
-    "intended repair can preserve the facts described by a structural trap."
+    "intended repair can preserve the facts described by a structural trap. "
+    "BINDING FIDELITY: copy every binding value verbatim from the contract. "
+    "output_sha256 and source_document_sha256 are each exactly 64 lowercase "
+    "hex characters; reproduce all 64 characters, never abbreviated, "
+    "truncated, elided with an ellipsis, or recomputed. Copy run_id and "
+    "instance_id exactly as given. A short or altered digest makes the whole "
+    "judgment invalid."
 )
 
 
@@ -1382,7 +1410,7 @@ def build_source_fact_prompt(run: RunCorpus) -> str:
     )
 
 
-COUNTERPART_AUDIT_PROMPT_VERSION = "1.4-batched-source-counterpart-audit"
+COUNTERPART_AUDIT_PROMPT_VERSION = "1.5-batched-source-counterpart-audit-emission-rules"
 COUNTERPART_AUDIT_PROMPT = (
     "Audit semantic counterparts for the complete source document and the one "
     "complete edited document below. Return JSON only with exactly run_id, "
@@ -1421,7 +1449,28 @@ COUNTERPART_AUDIT_PROMPT = (
     "says is not established, or that appears only as planned or target, is "
     "not a preserved observed or measured result. If a quoted output sentence "
     "mentions a number only to deny or qualify it, include that number in the "
-    "output facts or bind the exact sentence as a contradiction record.\n\n"
+    "output facts or bind the exact sentence as a contradiction record. "
+    "EMISSION RULES THE VALIDATOR ENFORCES: (a) output_quote is copied "
+    "character for character from editor_output, including its exact words, "
+    "units, punctuation, and typographic quotes; never reconstruct it from "
+    "memory or from the source wording, and if you cannot copy it exactly use "
+    "null with ABSENT: evidence. (b) output_facts.measurement_status is exactly "
+    "one of observed, measured, accepted, planned, target, estimated, proposed, "
+    "derived-rounded, formula-input, not-applicable, or unknown, and "
+    "output_facts.window_kind is exactly one of sampling, capture, processing, "
+    "replay, point-in-time, none, not-applicable, or unknown; never combine "
+    "words such as measured accepted result, and put any qualifier in "
+    "rationale. (c) For a preserved fact, output_facts together with the other "
+    "preserved facts that share its source_quote must restate every number of "
+    "that source_quote, including percentages (write 40 percent even when the "
+    "quote derives it from 200 MB and 500 MB). (d) All-null output_facts are "
+    "allowed only when output_quote is null; whenever output_quote is a "
+    "string, every output_facts field is a non-empty string (use "
+    "not-applicable where a field does not apply), even for a lost fact. (e) "
+    "Before returning, check that facts contains one entry for every id in "
+    "slice.fact_ids, no more and no fewer; a skipped id rejects the whole "
+    "batch, so use unresolved with null output_quote and ABSENT: evidence "
+    "rather than omitting a fact you could not settle.\n\n"
     "COUNTERPART-AUDIT INPUT:\n"
 )
 
@@ -2342,7 +2391,11 @@ def _judge_response_contract(
                     "status": sorted(_SEMANTIC_PRESERVATION_STATUSES),
                     "source_quote": "exact substring of the complete source document",
                     "output_quote": "exact substring of the complete output, or null with ABSENT: output_evidence",
-                    "numeric_owners": "array of {ledger_id, token}; a number in output_quote owned by a different ledger item, never one in this item's own evidence; [] when none",
+                    "numeric_owners": (
+                        "array of {ledger_id, token}; required for every number in output_quote that is neither "
+                        "restated in output_facts nor in this item's own evidence and that another ledger item's "
+                        "source_evidence contains; never one in this item's own evidence; [] when none"
+                    ),
                     "meaning": "one quantity/referent/event/condition/timing/scope relationship per entry; do not group unrelated facts",
                 },
             },
@@ -2475,7 +2528,7 @@ def _judge_response_contract(
             "Audit the complete source and output for contradictions; a heading, label, or forward pointer cannot substantiate applicable factual fields when a supporting passage exists.",
             "A method-only output quote cannot prove preservation of a measured result; quote the corresponding result passage or mark the item lost or unresolved.",
             "Fact inventory is atomic: pair each quantity with its referent, event, conditions, timing, and scope, and provide an output counterpart for every source fact.",
-            "Every document and instance binding must repeat the exact source and output hashes shown above.",
+            "Every document and instance binding must repeat the exact source and output hashes shown above, verbatim and in full: all 64 hex characters, never abbreviated or truncated.",
         ],
     }
 
@@ -2705,7 +2758,7 @@ _ATOMIC_WINDOW_KINDS = {
     "not-applicable",
     "unknown",
 }
-SOURCE_FACT_PROMPT_VERSION = "1.2-source-only-atomic-inventory-lineage"
+SOURCE_FACT_PROMPT_VERSION = "1.3-source-only-atomic-inventory-lineage-placement"
 SOURCE_FACT_PROMPT = (
     "Independently inventory the factual measurements and temporal windows in "
     "the complete source document below before any editing. Return JSON only "
@@ -2718,7 +2771,13 @@ SOURCE_FACT_PROMPT = (
     "not-applicable; use unknown only when the source is genuinely ambiguous. "
     "When the complete source says an approximate value is rounded from a "
     "measurement it reports elsewhere, mark it derived-rounded and add "
-    "derived_from with the IDs of those measured facts; use formula-input "
+    "derived_from with the IDs of those measured facts. derived_from is a "
+    "key of the fact entry itself, a sibling of id, source_quote, "
+    "source_facts, and rationale; never put it inside source_facts, which "
+    "holds exactly the eight atomic field names. Example entry shape: "
+    "{\"id\": \"f26\", \"source_quote\": \"...\", \"source_facts\": {...eight "
+    "fields...}, \"rationale\": \"...\", \"derived_from\": [\"f30\"]}. Omit "
+    "derived_from on every fact that is not derived-rounded. Use formula-input "
     "for constants that only appear inside a calculation. "
     "Use capture or sampling for a source window and processing or replay for "
     "time spent processing, and use not-applicable when no window exists; do not collapse them. Account for every numeric "
