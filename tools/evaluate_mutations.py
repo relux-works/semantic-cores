@@ -113,6 +113,8 @@ JUDGE_PRESERVATION_GUIDANCE = (
     "judgment invalid, even when the item is otherwise preserved. "
     "numeric_owners.ledger_id is never the id of the item you are judging: a "
     "number that belongs to the current item goes into output_facts instead. "
+    "numeric_owners.ledger_id is never a fact_inventory entry id; it is exactly "
+    "an anchor id or useful_content id listed in the private input. "
     "The same accounting applies on the source side: every number in a "
     "fact_inventory source_quote must appear in the source_facts of an entry "
     "that uses that same source_quote (numeric_owners covers output quotes "
