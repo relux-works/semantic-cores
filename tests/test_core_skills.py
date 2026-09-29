@@ -114,6 +114,99 @@ class SkillDocumentTests(unittest.TestCase):
         self.assertEqual(sources[0].document_path, SKILL_DOCUMENT)
 
 
+
+class DeveloperWriterRuntimeContractTests(unittest.TestCase):
+    # Claim: the production runtime entry exposes the refined whole-text rules,
+    # including local evidence, bounded recommendations, and honest unknowns.
+    def test_refined_runtime_contract_is_loaded_by_production_entry(self) -> None:
+        context = load_runtime_context(REPOSITORY_ROOT, "developer-writer")
+
+        for required_phrase in (
+            "each major conceptual section",
+            "first substantive sentence or paragraph",
+            "concrete work, problem, tension, decision, or observation that gives it purpose",
+            "a concrete technique or workload may lead when it makes the task or choice recognizable",
+            "a generic benefit or broad history cannot",
+            "measured result, failure, or limit relevant to the section",
+            "lead with that fact or the decision it drives",
+            "Keep history and supporting detail after the concrete lead",
+            "use supplied facts only",
+            "do not invent a failure",
+            "do not invent a failure or force a metric or failure-first formula",
+            "check each heading's opening",
+            "revise any generic or unsupported lead",
+            "same sentence or immediately adjacent prose paragraph",
+            "actual supporting facts",
+            "name their kind",
+            "same subject and quantity as the claim",
+            "recommendation grounded in an incident",
+            "incident's actor, action, consequence, and actual experience",
+            "move the evidence itself beside the claim",
+            "put procedural detail afterward",
+            "Preserve the source's scope and negative caveats",
+            "keep or update a cross-reference only when it remains useful and accurate",
+            "A “measured” label, generic workload, caveat, later measurement of another metric, forward pointer, or substitute evidence is not support",
+            "qualify an unsupported claim instead of broadening it, inventing facts, or silently deleting its useful meaning",
+            "say plainly what the supplied evidence does and does not show",
+            "remove a claim only when the source itself contradicts it",
+            "benefit, concrete tradeoff or failure mode",
+            "same local explanation",
+            "When the recommendation begins a conceptual section",
+            "the benefit may lead when that concrete context is clear",
+            "failure-first wording is not required",
+            "do not invent a failure or force a metric or failure-first formula",
+            "Put the benefit, tradeoff, and boundary in the recommendation paragraph itself",
+            "do not leave the required limitation in a later subsection",
+            "buffering or batching",
+            "freshness or invalidation cost",
+            "Replace a universal recommendation with the bounded instruction",
+            "do not merely say that the universal recommendation lacks a boundary",
+            "A TTL, refresh mechanism, or limit alone is not a tradeoff or boundary",
+            "Do not frame a technical limitation as commentary about the editing process",
+            "clearly qualitative implications of the mechanism",
+            "Never invent results or provenance",
+            "When supplied measurements exist, preserve the relevant before-and-after quantities",
+            "the comparison is unverified",
+            "reproducible before-and-after measurement plan",
+            "If either side or the measurement basis is missing at the claim site",
+            "a worksheet pointer, partial method, or later section is not enough",
+            "A proposed plan is not a recovered source fact",
+            "unprovided population, retention window, or scope",
+            "Do not mechanically append a stock phrase or recipe",
+            "state it directly for the reader",
+            "A cross-reference may remain when it is useful and accurate",
+            "preserve supplied actors, quantities, temporal qualifiers, conditions, negation, and causal relationships",
+            "Across any rewrite, condensation, or reordering, including procedures and operational checklists",
+            "preserve supplied actors, quantities, temporal qualifiers, conditions, negation, and causal relationships",
+            "turn a conditional step into an unconditional one",
+            "Preserve measurement provenance as well as values",
+            "keep a sampling or capture window distinct from the time spent processing or replaying it",
+            "keep an observed, measured, or accepted result distinct from a planned, target, estimated, or proposed value",
+            "Keep each quantity attached to the event, method, and scope that produced it",
+            "never turn an observed result into a plan or a sample window into a processing duration",
+        ):
+            with self.subTest(required_phrase=required_phrase):
+                self.assertIn(required_phrase, context.prompt)
+        # Regression (v24 run-70 daily-summary-current): an unsupported source claim is qualified,
+        # not deleted; the earlier "qualify or remove" licence must not return.
+        self.assertNotIn("qualify or remove an unsupported claim", context.prompt)
+
+    # Regression: a concrete technique/decision lead is valid, while broad-history-first remains a violation.
+    def test_opening_cases_cover_concrete_lead_and_history_first_regression(self) -> None:
+        cases = REPOSITORY_ROOT / "cores" / "developer-writer" / "cases"
+        positive = json.loads((cases / "concrete-problem-opening-positive.json").read_text(encoding="utf-8"))
+        negative = json.loads((cases / "concrete-problem-opening-negative.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(positive["expected"]["judgment"], "satisfies")
+        self.assertIn("concrete technique or workload may lead", positive["prompt"])
+        self.assertEqual(negative["expected"]["judgment"], "violates")
+        self.assertIn("broad history and generic service context", negative["prompt"])
+
+        core = load_runtime_context(REPOSITORY_ROOT, "developer-writer").prompt
+        self.assertNotIn("old readers", core)
+        self.assertNotIn("run-44", core)
+
+
 class RuntimeContextBoundaryTests(unittest.TestCase):
     # Claim: the real runtime CLI reads exactly the selected CORE.md by default, even when eval files are unreadable.
     def test_cli_default_reads_only_selected_runtime_core(self) -> None:

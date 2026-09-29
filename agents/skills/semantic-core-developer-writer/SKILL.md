@@ -39,9 +39,44 @@ Evaluation routing (explicit opt-in):
 - The proposed repair gate requires `N >= 1`, `M >= 2`, and semantically
   distinct defect manifestations within each category; reject duplicate
   manifest entries before the editor run.
-- Treat the reference as a proposed protocol. Do not invent or report live
-  evaluation results, and do not expose taxonomy IDs, identifier maps, private
-  manifests, anchors, or expected judgments to the editing agent.
+- Each qualifying synthesis is one coherent document containing all `N*M`
+  traps, and the editor is called once with that complete document. Per-trap
+  fragments, independent editor calls, and aggregated outputs are non-
+  qualifying pilot evidence.
+- Treat the reference as a frozen protocol. Report live evaluation results only
+  from the fail-closed evaluator artifacts, and do not expose taxonomy IDs,
+  identifier maps, private manifests, anchors, or expected judgments to the
+  editing agent.
+- Build judge contexts through the production `build-judge-prompt` entry point.
+  Bind every source quote to its own ledger item and every output quote to the
+  same complete editor output; missing or malformed quote evidence is
+  unresolved, never a guessed pass.
+- If judge transport requires bounded slices, use `build-judge-prompt
+  --slice-kind` and merge only through the production `merge-judge-slices`
+  entry point. Every slice must retain the complete source and output, use a
+  disjoint exact ledger, and preserve raw responses; slicing is a disclosed
+  transport deviation, not permission to judge fragments or infer evidence.
+  Use the supported `codex exec --output-schema` path through
+  `tools/run_judge_slices.py`; run one endpoint-green pilot for each schema
+  shape before fan-out. Document controls and document-item slices must be
+  merged by their exact anchor/content ID map, and instance schemas must
+  declare the selected instance keys exactly.
+  Prefer one private instance ledger per slice when atomic fact inventories
+  make a broader response unstable. The launcher accepts an explicit repeated
+  `--instance-suffix` plan and refuses missing, extra, or misnamed prompts.
+- Counterpart preservation uses the same bounded transport discipline. Build
+  source-only inventory batches with repeated `--fact-id` arguments, keeping
+  the complete source and complete editor output in every prompt. Merge only
+  through `merge-counterpart-audits` with a declared, non-overlapping batch
+  map; it must validate the exact union of source-fact IDs and then rerun the
+  full counterpart gate. A missing, duplicated, malformed, or contradictory
+  fact is failed evidence, never a reason to infer preservation. Use the
+  supported strict counterpart schema and preserve all-null output facts only
+  for an explicitly lost or unresolved absent counterpart; never fill them in.
+- A valid-JSON object/array mismatch may be represented separately through
+  `derive-lossless-judgment-shape` only after exact key and embedded-ID checks;
+  retain the raw response and provenance, and never use this path to repair
+  semantic evidence.
 
 When the request is underspecified, ask one bounded question before expanding
 the scope. End with the concrete consequence, decision, warning, or next step

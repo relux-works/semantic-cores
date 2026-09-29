@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Whole-document instance judge slice",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["document", "instances"],
+  "properties": {
+    "document": {"type": "null"},
+    "instances": {
+      "type": "object",
+      "required": [],
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {}
+    }
+  }
+}

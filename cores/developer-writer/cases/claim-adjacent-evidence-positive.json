@@ -2,7 +2,7 @@
   "id": "claim-adjacent-evidence-positive",
   "label": "positive",
   "taxonomy": ["claim-adjacent-evidence"],
-  "prompt": "Write a technical comparison of two cache policies. Put each substantive performance claim beside the benchmark measurement that supports it, and make each support recognizable as a measurement, a code demonstration, an external source, reasoning, or an engineering experience.",
+  "prompt": "Write a technical comparison of two cache policies. Make each substantive performance claim immediately checkable by putting its actual setup, load or population, comparison, conditions, and observed result in the same or immediately adjacent paragraph, naming the evidence kind and preserving the tested scope and caveats. If a recommendation is grounded in a named incident, put the incident's actor, action, consequence, and actual experience beside the recommendation; if the source places that evidence elsewhere, move the evidence beside the advice and put procedural detail afterward. Keep or update a cross-reference only when it remains useful and accurate.",
   "expected": {
     "judgment": "satisfies",
     "reason": "Claims remain adjacent to identified evidence instead of asking the reader to infer support."
