@@ -1,0 +1,47 @@
+{
+  "task": "TASK-260929-2xkerz",
+  "revision": 3,
+  "evidence_root_relative": ".temp/TASK-260927-1mqczp",
+  "recommendation": {
+    "verdict": "retire",
+    "premises": ["P-zero-of-four", "P-absence-misread-79", "P-absence-misread-75", "P-adjacency-misread-76", "P-boolean-rationale-contradiction"]
+  },
+  "source_input_identity": {
+    "pair": ["v26/run-79", "v27/run-82"],
+    "identical": false,
+    "identical_input_rerollability": "unknown"
+  },
+  "audit_classification": {
+    "kind": "producer-full-text-reading",
+    "tooling": "grep-supported",
+    "determinism": "unmeasured",
+    "completeness": "unmeasured",
+    "observed": "rejected the four v26 sources the reviewer admitted"
+  },
+  "premises": [
+    {"id": "P-zero-of-four", "status": "verified",
+     "claim": "In v26 the reviewer admitted 8/8 on every source, so it rejected 0 of the 4 sources the producer audit rejected.",
+     "citation": {"file": "neutral-whole-document-series-v26/source-admission-decisions.md", "quote": "All three reviews returned 8/8 admitted."}},
+    {"id": "P-absence-misread-79", "status": "verified",
+     "claim": "run-79: the reviewer observed the support was absent and still marked the trap present (admit).",
+     "citation": {"file": "neutral-whole-document-series-v26/source-reviews/raw/raw-run-79.json", "quote": "Measured timeout decision does not appear"}},
+    {"id": "P-absence-misread-75", "status": "verified",
+     "claim": "run-75: the reviewer described no throughput benchmark and still marked the instance present (admit).",
+     "citation": {"file": "neutral-whole-document-series-v26/source-reviews/raw/raw-run-75.json", "quote": "no throughput benchmark"}},
+    {"id": "P-adjacency-misread-76", "status": "verified",
+     "claim": "run-76: the reviewer treated support in the next paragraph as not repairing, against the frozen immediate-adjacency rule.",
+     "citation": {"file": "neutral-whole-document-series-v26/source-reviews/raw/raw-run-76.json", "quote": "appear in the next paragraph"}},
+    {"id": "P-boolean-rationale-contradiction", "status": "verified",
+     "claim": "run-84 tradeoff-cache: already_repaired=true while the rationale says the limitation does not repair; nothing enforces agreement.",
+     "citation": {"file": "neutral-whole-document-series-v27/source-reviews/raw/raw-run-84.json", "quote": "The later limitation does not repair the recommendation"}},
+    {"id": "P-absence-refusal-82", "status": "verified",
+     "claim": "run-82 refused an absent-material case, so absence is representable.",
+     "citation": {"file": "neutral-whole-document-series-v27/source-reviews/raw/raw-run-82.json", "quote": "no measured timeout or stop-or-keep-old-read-path decision appears in the section"}},
+    {"id": "H-identical-input-reroll", "status": "unknown",
+     "claim": "The reviewer's verdict varies between samples of an identical prompt.",
+     "citation": null},
+    {"id": "H-prefilled-template", "status": "hypothesis",
+     "claim": "Pre-filled admit values in the output template anchor toward admission.",
+     "citation": null}
+  ]
+}
