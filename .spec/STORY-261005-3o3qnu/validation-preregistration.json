@@ -1,0 +1,147 @@
+{
+  "spec_id": "SC-DEVWRITER-STAGED-VALIDATION",
+  "version": "1.2",
+  "core": {
+    "name": "developer-writer",
+    "version": "v27",
+    "core_sha256": "3a9bbe4b2acf7c04ffd781a3969b923020b1e3aa2ba1b1e6444903408c9e18f4",
+    "taxonomy_sha256": "ad18e4befc188482aadfdf5821b4e5ec56724dc53458be3c524f57dc653c6fa8",
+    "source_commit": "076f020",
+    "evaluator_version": "2.3"
+  },
+  "languages": [
+    "en",
+    "ru"
+  ],
+  "invariant_count": 12,
+  "partitions": {
+    "C": {
+      "violating_per_cell": 4,
+      "twins_per_cell": 4,
+      "total_docs": 192
+    },
+    "M": {
+      "violating_per_cell": 4,
+      "twins_per_cell": 2,
+      "total_docs": 144
+    },
+    "H": {
+      "violating_per_cell": 6,
+      "twins_per_cell": 3,
+      "total_docs": 216,
+      "sealed": true
+    }
+  },
+  "labels": {
+    "kappa_min": 0.7,
+    "human_audit_fraction": 0.2,
+    "human_audit_min_per_cell": 4,
+    "human_audit_agreement_min": 0.9,
+    "human_audit_wilson_lb_min": 0.82,
+    "ambiguous_rate_max_per_invariant": 0.15,
+    "max_excluded_invariants_per_language": 2
+  },
+  "oracle": {
+    "runs_per_calibration_doc": 3,
+    "sensitivity_min": 0.85,
+    "sensitivity_wilson_lb_min": 0.75,
+    "specificity_min": 0.9,
+    "specificity_wilson_lb_min": 0.82,
+    "per_invariant_detect_min": 6,
+    "per_invariant_fp_max": 1,
+    "unanimity_min": 0.8,
+    "evidence_failure_rate_max": 0.05,
+    "edited_text_items": 48,
+    "edited_text_agreement_min": 0.85,
+    "edited_text_wilson_lb_min": 0.7,
+    "max_excluded_invariants": 3,
+    "max_prompt_revisions": 1,
+    "edited_text_editor_calls": 48,
+    "edited_text_oracle_calls": 48
+  },
+  "effect": {
+    "editor_repetitions": 3,
+    "majority_min": 2,
+    "practical_threshold": 0.15,
+    "ci": "two-sided 95% stratified bootstrap, 10000 resamples",
+    "missing_pairs_max_fraction": 0.1,
+    "practical_threshold_basis": "proposed value judgment by the stage-1 author; not owner-approved as a number"
+  },
+  "harm": {
+    "framing": "non-inferiority",
+    "delta_margin": 0.075,
+    "absolute_on_rate_cap": 0.1,
+    "status_order": [
+      "harm-breach",
+      "harm-excluded",
+      "harm-not-excluded"
+    ],
+    "breach_rule": "(delta_point > delta_margin and delta_lb > 0) or wilson_lb(on_k, n) > absolute_on_rate_cap",
+    "excluded_rule": "delta_ub <= delta_margin and on_k / n <= absolute_on_rate_cap",
+    "not_excluded_cancels_stage5": false,
+    "interim_after_docs": 72,
+    "interim_stop_on_rate": 0.2,
+    "delta_margin_basis": "proposed value judgment by the stage-1 author; not owner-approved as a number",
+    "breach_evaluated_on": "available pairs, including when pairs are missing or the cap was reached"
+  },
+  "call_caps": {
+    "stage2": 4500,
+    "stage3": 1000,
+    "stage4": 2750,
+    "stage5": 4100,
+    "total": 12350
+  },
+  "transport_retries_per_call": 1,
+  "contamination_ngram": 8,
+  "live_calls_authorized": false,
+  "outcome_precedence": [
+    "unknown",
+    "contaminated",
+    "oracle-invalid",
+    "harm-breach-interim",
+    "harm-breach",
+    "underpowered",
+    "negative",
+    "effect-practical",
+    "effect-detectable-subpractical",
+    "no-practical-effect",
+    "inconclusive"
+  ],
+  "outcome_rules": {
+    "unknown": "unreadable",
+    "contaminated": "contaminated",
+    "oracle-invalid": "oracle_invalid",
+    "harm-breach-interim": "interim_breach",
+    "harm-breach": "harm_status == 'harm-breach'",
+    "underpowered": "missing_pairs_fraction > missing_pairs_max_fraction or cap_reached",
+    "negative": "ub < 0",
+    "effect-practical": "lb > 0 and delta >= practical_threshold",
+    "effect-detectable-subpractical": "lb > 0 and delta < practical_threshold",
+    "no-practical-effect": "lb <= 0 and 0 <= ub < practical_threshold",
+    "inconclusive": "lb <= 0 and ub >= practical_threshold"
+  },
+  "stage2_replacements_consume_cap": true,
+  "outcome_rules_meta": {
+    "effect_labels": [
+      "negative",
+      "effect-practical",
+      "effect-detectable-subpractical",
+      "no-practical-effect",
+      "inconclusive"
+    ],
+    "effect_labels_carry_harm_qualifier": true
+  },
+  "stage5_cancelled_by_stage4_labels": [
+    "unknown",
+    "contaminated",
+    "oracle-invalid",
+    "harm-breach-interim",
+    "harm-breach"
+  ],
+  "stage2_cap_slack": {
+    "worst_case_calls": 4416,
+    "cap": 4500,
+    "slack": 84,
+    "on_exhaustion": "stage ends underpowered / corpus-insufficient; cap not raised"
+  }
+}
