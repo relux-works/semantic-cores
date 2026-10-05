@@ -75,6 +75,7 @@ Project-local per-core skills and their context boundary are documented in
 | `tools/core_skills.py` | Discover per-core skills, load one runtime core, and install both agent surfaces | `python3 tools/core_skills.py install --project "$PWD"` | Deterministic JSON install report; source-linked `.claude/` and `.codex/` entries |
 | `.scripts/pin-blog-fixtures.sh` | Reproduce the offline blog corpus from an exact upstream commit | `.scripts/pin-blog-fixtures.sh <commit-hash>` | `fixtures/blog/` |
 | `tools/verify_fixtures.py` | Verify fixture inventory, pinned commit shape, sizes and SHA-256 hashes offline | `python3 tools/verify_fixtures.py fixtures/blog` | Verification result on stdout/stderr |
+| `tools/corpus_contract.py` | Offline stage-2 corpus contract for preregistration v1.2: materialize the frozen v27 study core from `076f020` by hash, validate a corpus manifest (closed schema, pairing, cell counts, seeded domain partition, 8-gram contamination, holdout commitment), blind human-label returns, the finite call ledger and the owner authorization record. Makes no model call | `python3 tools/corpus_contract.py materialize-frozen --out .temp/frozen` then `python3 tools/corpus_contract.py preflight --auth <record.json> --frozen .temp/frozen` | JSON report on stdout, `REFUSE <code>` on stderr |
 | Python `unittest` | Exercise passing and fail-closed controls for every eval-plane gate | `python3 -m unittest discover -s tests` | Test result on stdout/stderr |
 
 Scratch output, logs and worktrees go under `.temp/` (ignored).
