@@ -145,9 +145,13 @@ class Pilot:
         self.frozen = frozen_dir()
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        # Toy continuity anchor, outside the operator root; owner-written genesis.
+        self.anchor_tmp = tempfile.TemporaryDirectory()
+        self.anchor = Path(self.anchor_tmp.name) / "anchor.json"
 
     def close(self) -> None:
         self.tmp.cleanup()
+        self.anchor_tmp.cleanup()
 
     def auth_file(self, auth: object, name: str = "auth.json") -> Path:
         return write_json(self.root / "owner" / name, auth)
@@ -162,16 +166,24 @@ class Pilot:
 
     def reset(self) -> None:
         shutil.rmtree(self.root / pc.PILOT_ROOT, ignore_errors=True)
+        self.set_anchor(0, pc.GENESIS)
 
-    def cli(self, command: str, auth: object | None, *extra: object) -> subprocess.CompletedProcess[str]:
+    def set_anchor(self, seq: int, head: str) -> None:
+        write_json(self.anchor, {"schema": pc.ANCHOR_SCHEMA, "seq": seq, "head_sha256": head})
+
+    def cli(self, command: str, auth: object | None, *extra: object, anchor: object = None
+            ) -> subprocess.CompletedProcess[str]:
         args = [command, "--frozen", self.frozen, "--root", self.root]
         if auth is not None:
             args += ["--auth", auth if isinstance(auth, Path) else self.auth_file(auth)]
+        if command in ("preflight", "record-budget"):
+            args += ["--anchor", anchor or f"toy-file:{self.anchor}"]
         return run(*args, *extra)
 
-    def record(self, auth: object, entry: object, init: bool = False) -> subprocess.CompletedProcess[str]:
+    def record(self, auth: object, entry: object, init: bool = False, *extra: object,
+               anchor: object = None) -> subprocess.CompletedProcess[str]:
         return self.cli("record-budget", auth, "--entry", entry if isinstance(entry, str) else json.dumps(entry),
-                        *(["--init"] if init else []))
+                        *(["--init"] if init else []), *extra, anchor=anchor)
 
     def advance(self, entries: list[dict[str, object]], auth: dict[str, object] | None = None,
                 edit=None, intake: bytes | None = None, command: str = "advance-or-stop"
@@ -374,6 +386,10 @@ class ReleaseTests(PilotTestCase):
 
     def preflight2(self, report: bytes | None, release: object | None, prior_auth: object | None = None,
                    prior: bool = True) -> subprocess.CompletedProcess[str]:
+        return self.pilot.cli("preflight", build_auth(2), *self.release_args(report, release, prior_auth, prior))
+
+    def release_args(self, report: bytes | None, release: object | None, prior_auth: object | None = None,
+                     prior: bool = True) -> list[object]:
         extra: list[object] = []
         if release is not None:
             extra += ["--release", write_json(self.pilot.root / "owner" / "release.json", release)]
@@ -384,7 +400,7 @@ class ReleaseTests(PilotTestCase):
             report_path = self.pilot.root / "owner" / "report.json"
             report_path.write_bytes(report)
             extra += ["--prior-report", report_path]
-        return self.pilot.cli("preflight", build_auth(2), *extra)
+        return extra
 
     # Claim: tranche 2 starts only with an owner release bound byte-exactly to the recomputed eligible report.
     def test_release_gate(self) -> None:
@@ -551,8 +567,8 @@ class LedgerTests(PilotTestCase):
         self.assertAccepted(self.pilot.record(auth, next_attempt))
 
     # Negative (rev2): a missing or emptied ledger is never silently a fresh one; only an explicit
-    # tranche-1 --init on an absent file starts one. Bound: deleting the file and re-running --init
-    # still resets tranche 1 (no owner-controlled anchor offline); tranche k+1 release catches it.
+    # tranche-1 --init on an absent file starts one. Erasing a spent ledger is covered by the anchor
+    # (SpendingBoundaryTests); here the anchor is genesis so only the --init rule decides.
     def test_ledger_init_is_explicit(self) -> None:
         auth = build_auth()
         first = attempt("a", "en-01", "author", "author")
@@ -562,8 +578,108 @@ class LedgerTests(PilotTestCase):
         self.assertAccepted(self.pilot.record(auth, first, init=True))
         self.assertRefused(self.pilot.record(auth, result("a"), init=True), "ledger_already_initialized")
         pc.ledger_path(self.pilot.root).write_text("")
+        self.pilot.set_anchor(0, pc.GENESIS)
         self.assertRefused(self.pilot.record(auth, result("a")), "ledger_missing")
         self.assertRefused(self.pilot.record(auth, first, init=True), "ledger_already_initialized")
+
+
+class SpendingBoundaryTests(PilotTestCase):
+    """TASK-261006-1upioy: the spending entrypoint (record-budget) carries the release and continuity gates."""
+
+    tranche1 = ReleaseTests.tranche1
+    release = ReleaseTests.release
+    release_args = ReleaseTests.release_args
+
+    def ledger_bytes(self) -> bytes:
+        path = pc.ledger_path(self.pilot.root)
+        return path.read_bytes() if path.exists() else b""
+
+    def record2(self, report: bytes | None, release: object | None, **kwargs: object
+                ) -> subprocess.CompletedProcess[str]:
+        entry = attempt("t2", *pc.planned_slots(SPEC, 2)[0], tranche=2)
+        return self.pilot.record(build_auth(2), entry, False, *self.release_args(report, release, **kwargs))
+
+    # Negative (reviewer bound test_bound_record_without_release): after a really STOPPED tranche 1, a
+    # syntactically valid tranche-2 authorization cannot append a tranche-2 attempt through record-budget,
+    # with no release, the real report, a forged report or a missing prior; the ledger is byte-unchanged.
+    # Positive control: an eligible tranche 1 plus its release admits the attempt and counts it.
+    def test_record_budget_requires_release(self) -> None:
+        stopped = self.tranche1(full_tranche(outcome_for={("en-01", "author", "author"): "refusal"}), 2)
+        before = self.ledger_bytes()
+        forged_body = json.loads(stopped)
+        forged_body.update(failed_gates=[], unreliable_triggers=[], eligible_for_owner_release=True)
+        forged = pc.render(forged_body)
+        cases = [
+            (self.record2(None, None), "release_missing"),
+            (self.record2(None, self.release(stopped), prior=False), "release_evidence_missing"),
+            (self.record2(stopped, self.release(stopped)), "release_without_held_gates"),
+            (self.record2(stopped, self.release(stopped, token_overrun_accepted=True)), "release_without_held_gates"),
+            (self.record2(forged, self.release(forged)), "release_report_not_recomputed"),
+            (self.record2(None, self.release(forged)), "release_not_bound_to_report"),
+        ]
+        for outcome, code in cases:
+            with self.subTest(code=code):
+                self.assertRefused(outcome, code)
+        self.assertEqual(self.ledger_bytes(), before)
+        self.pilot.reset()
+        eligible = self.tranche1(full_tranche(), 0)
+        before = self.ledger_bytes()
+        self.assertRefused(self.record2(None, None), "release_missing")
+        report = self.assertAccepted(self.record2(eligible, self.release(eligible)))
+        self.assertEqual((report["tranche_attempts"], report["global_attempts"]), (1, 74))
+        self.assertTrue(self.ledger_bytes().startswith(before) and len(self.ledger_bytes()) > len(before))
+
+    # Negative (reviewer bound test_bound_delete_reinit): once attempts are anchored, deleting, emptying,
+    # truncating or rewriting the ledger is refused before any append, including --init; a missing,
+    # malformed, in-root or non-toy anchor fails closed. Positive control: an intact ledger keeps appending.
+    # Bound: the toy file anchor is operator-reachable; resetting the anchor too is not detected (no claim).
+    def test_ledger_reset_refused(self) -> None:
+        auth = build_auth()
+        first, second = attempt("a", "en-01", "author", "author"), attempt("b", "ru-05", "author", "author")
+        self.assertAccepted(self.pilot.record(auth, first, init=True))
+        self.assertAccepted(self.pilot.record(auth, result("a")))
+        report = self.assertAccepted(self.pilot.record(auth, second))
+        self.assertEqual((report["global_attempts"], report["anchor_trust"]), (2, pc.ANCHOR_TRUST))
+        spent = self.ledger_bytes()
+        lines = spent.decode().splitlines(keepends=True)
+        path = pc.ledger_path(self.pilot.root)
+        rewritten = "".join(line + "\n" for line in chain([first, result("a"), dict(second, unit="ru-06")]))
+        tampered = [
+            ("deleted-init", None, True),
+            ("emptied", b"", False),
+            ("truncated", "".join(lines[:2]).encode(), False),
+            ("rewritten", rewritten.encode(), False),
+        ]
+        for name, data, init in tampered:
+            with self.subTest(name=name):
+                if data is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(data)
+                self.assertRefused(self.pilot.record(auth, first if init else result("b"), init),
+                                   "ledger_continuity_mismatch")
+                self.assertRefused(self.pilot.cli("preflight", auth), "ledger_continuity_mismatch")
+                path.write_bytes(spent)
+        anchor = self.pilot.anchor.read_bytes()
+        in_root = self.pilot.root / "owner" / "anchor.json"
+        in_root.write_bytes(anchor)
+        anchors = [
+            (f"toy-file:{self.pilot.anchor}.absent", "anchor_missing"),
+            (f"toy-file:{in_root}", "anchor_inside_operator_root"),
+            (f"owner-kms:{self.pilot.anchor}", "trusted_anchor_unavailable"),
+        ]
+        for spec, code in anchors:
+            with self.subTest(anchor=spec):
+                self.assertRefused(self.pilot.record(auth, result("b"), anchor=spec), code)
+        for body in ({"schema": pc.ANCHOR_SCHEMA, "seq": 0, "head_sha256": "1" * 64},
+                     {"schema": pc.ANCHOR_SCHEMA, "seq": -1, "head_sha256": pc.GENESIS},
+                     {"schema": pc.ANCHOR_SCHEMA, "seq": 3, "head_sha256": "X" * 64}):
+            with self.subTest(anchor=body):
+                write_json(self.pilot.anchor, body)
+                self.assertRefused(self.pilot.record(auth, result("b")), "anchor_malformed")
+        self.pilot.anchor.write_bytes(anchor)
+        self.assertEqual(self.ledger_bytes(), spent)
+        self.assertAccepted(self.pilot.record(auth, result("b")))
 
 
 class RobustnessTests(PilotTestCase):
@@ -805,8 +921,12 @@ class AdvancementTests(PilotTestCase):
         self.assertEqual((report["outcome"], report["eligible_for_owner_release"]), ("measurement-feasible", False))
 
 
-BEHAVIORAL_CLASSES = ["SpecAndDryRunTests", "AuthorizationTests", "ReleaseTests", "LedgerTests", "RobustnessTests",
-                      "RecordsTests", "AdvancementTests"]
+BEHAVIORAL_CLASSES = ["SpecAndDryRunTests", "AuthorizationTests", "ReleaseTests", "LedgerTests",
+                      "SpendingBoundaryTests", "RobustnessTests", "RecordsTests", "AdvancementTests"]
+
+RECORD_RELEASE = "    lines = read_anchored_ledger(args)\n    check_release(args, spec, frame, auth)\n    if not lines"
+CONTINUITY = ('    head = GENESIS if seq == 0 else (sha256_bytes(lines[seq - 1].encode("utf-8")) if len(lines) >= seq else None)\n'
+              '    if head != anchor["head_sha256"]:')
 
 # Each mutant keeps its gate present and narrows it to admit one member of the class it must reject.
 # Columns: needle in tools/pilot_contract.py, replacement, the named test that must fail.
@@ -924,10 +1044,23 @@ NARROWING_MUTANTS = [
     ('if unit["twin"] == "adjudicated":',
      'if unit["twin"] == "adjudicated" and auth["human_labelling"]["mode"] != "human":',
      "test_adjudicated_twin_refused_in_human_mode"),
+    # TASK-261006-1upioy spending boundary: each mutant admits one spend the gate must refuse.
+    (RECORD_RELEASE, RECORD_RELEASE.replace("    check_release(", "    if args.release is not None:\n        check_release("),
+     "test_record_budget_requires_release"),
+    (CONTINUITY, CONTINUITY.replace("if head !=", "if head is not None and head !="), "test_ledger_reset_refused"),
+    ('    check_continuity(lines, read_anchor(anchor_path(args.anchor, args.root)))',
+     ('    check_continuity(lines, read_anchor(anchor_path(args.anchor, args.root)) if lines'
+      ' else {"seq": 0, "head_sha256": GENESIS})'), "test_ledger_reset_refused"),
+    ('if path.is_relative_to(root.resolve()):', 'if path.is_relative_to(root.resolve() / ".temp"):',
+     "test_ledger_reset_refused"),
 ]
 
 # Token-preserving mutants: the searched-for literal stays in the source and the behavior changes.
 TOKEN_PRESERVING_MUTANTS = [
+    # Keeps the `check_release(` call in record-budget and only skips it when the cited prior report says eligible.
+    (RECORD_RELEASE, RECORD_RELEASE.replace(
+        "    check_release(", "    if not (args.prior_report and b'\"eligible_for_owner_release\": true' in"
+        " _read_bytes(args.prior_report)):\n        check_release("), "test_record_budget_requires_release"),
     ('if any(OWNER_PLACEHOLDER in text for text in _strings(auth)):',
      'if any(text.startswith(OWNER_PLACEHOLDER) for text in _strings(auth)):',
      "test_template_refused_until_owner_fills_it"),
@@ -971,7 +1104,7 @@ class MutantTests(unittest.TestCase):
         for (needle, _, test_name), outcome in zip(mutants, results):
             killed = outcome.returncode != 0 and f"FAIL: {test_name} (" in outcome.stderr
             report.append({"killed": killed, "test": test_name, "needle": needle})
-        out = REPOSITORY_ROOT / ".temp" / "TASK-261006-kcrycc" / "mutants.json"
+        out = REPOSITORY_ROOT / ".temp" / "TASK-261006-1upioy" / "mutants.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report, indent=2))
         self.assertEqual([r for r in report if not r["killed"]], [], "surviving mutants")

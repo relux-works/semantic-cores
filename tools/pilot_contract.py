@@ -13,8 +13,10 @@ Subcommands (every one exits 1 with ``REFUSE <code>`` on a refusal):
   preflight --auth A [--roster R]
             [--release REL --prior-auth A0 --prior-records R0 [--prior-intake-report I0] [--prior-report REP]]
                                       tranche N>1: the prior advance report is recomputed from the ledger
-  record-budget --auth A --entry JSON [--init]
-                                      append one attempt or result; --init creates the ledger (tranche 1 only)
+  record-budget --auth A --anchor toy-file:PATH --entry JSON [--init]
+            [--release REL --prior-auth A0 --prior-records R0 [--prior-intake-report I0] [--prior-report REP]]
+                                      append one attempt or result; --init creates the ledger (tranche 1 only);
+                                      tranche N>1 runs the same release recomputation as preflight
   validate-ledger --auth A            hash chain, slots, retries, caps
   validate-intake --auth A --packets P  blind human returns under the output root
   validate-records --auth A --records R
@@ -24,6 +26,10 @@ Subcommands (every one exits 1 with ``REFUSE <code>`` on a refusal):
 Every subcommand takes ``--frozen DIR`` (from ``corpus_contract.py materialize-frozen``)
 and ``--root DIR`` (default: the repository root; the pilot root and ledger live
 at ``ROOT/.temp/STORY-261005-3o3qnu/pilot``).
+
+The ledger head is checked against an external continuity anchor before any
+append. The only anchor backend here is ``toy-file:`` (a file outside ``--root``);
+it is a test interface, not a trusted anchor, and every report says so.
 
 What a pass proves: the records satisfy the pilot contract encoded here. It does
 not prove that any label, verdict, evidence span or usage figure is true.
@@ -327,8 +333,10 @@ def validate_release(release: Any, spec: dict[str, Any], tranche: int, report: d
         raise ContractError("authorization_not_owner", "release")
 
 
-def preflight(args: argparse.Namespace, spec: dict[str, Any], frame: dict[str, Any]) -> dict[str, Any]:
-    auth = load_auth(args.auth, spec, frame)
+def check_release(args: argparse.Namespace, spec: dict[str, Any], frame: dict[str, Any],
+                  auth: dict[str, Any]) -> None:
+    """Tranche N>1: the owner release must bind the prior report recomputed from the ledger, never a cited copy."""
+
     tranche = auth["tranche"]
     if tranche > 1:
         if args.release is None:
@@ -337,6 +345,13 @@ def preflight(args: argparse.Namespace, spec: dict[str, Any], frame: dict[str, A
         if args.prior_report is not None and _read_bytes(args.prior_report) != render(recomputed):
             raise ContractError("release_report_not_recomputed", "the cited report differs from the ledger")
         validate_release(load_strict(args.release), spec, tranche, recomputed)
+
+
+def preflight(args: argparse.Namespace, spec: dict[str, Any], frame: dict[str, Any]) -> dict[str, Any]:
+    auth = load_auth(args.auth, spec, frame)
+    tranche = auth["tranche"]
+    lines = read_anchored_ledger(args)
+    check_release(args, spec, frame, auth)
     if auth["human_labelling"]["mode"] == "human":
         if args.roster is None:
             raise ContractError("roster_missing", "human labelling selected")
@@ -347,10 +362,10 @@ def preflight(args: argparse.Namespace, spec: dict[str, Any], frame: dict[str, A
     out = args.root / auth["output_root"]
     if out.exists() and any(out.iterdir()):
         raise ContractError("output_root_not_empty", str(out))
-    state = replay_ledger(read_ledger(args.root), auth, spec)
+    state = replay_ledger(lines, auth, spec)
     return {"tranche": tranche, "call_cap": auth["call_cap"], "planned_calls": len(planned_slots(spec, tranche)),
             "ledger_attempts_total": state["total"], "mode": auth["human_labelling"]["mode"],
-            "live_calls_made": 0}
+            "anchor_trust": ANCHOR_TRUST, "live_calls_made": 0}
 
 
 # --- append-only ledger ---------------------------------------------------
@@ -367,6 +382,62 @@ def read_ledger(root: Path) -> list[str]:
     if text and not text.endswith("\n"):
         raise ContractError("ledger_truncated", str(path))
     return text.splitlines()
+
+
+# --- external continuity anchor --------------------------------------------
+#
+# The ledger lives under the operator-controlled root, so the file alone cannot prove
+# that no spent attempt was erased. The anchor records the last known head (seq and
+# line digest) outside that root; the ledger must extend it. A missing anchor is never
+# a genesis one. Only the toy file backend exists: it detects a deleted, truncated or
+# rewritten ledger, but whoever controls the anchor file can reset it, so it proves no
+# tamper resistance. Live use needs an owner-held append-only backend behind this interface.
+
+ANCHOR_SCHEMA = "pilot-ledger-anchor/1"
+ANCHOR_TRUST = "toy-untrusted: not an owner-held anchor; not valid for live use"
+
+
+def anchor_path(spec_text: Any, root: Path) -> Path:
+    if not isinstance(spec_text, str) or not spec_text.startswith("toy-file:"):
+        raise ContractError("trusted_anchor_unavailable", f"{spec_text!r}: no trusted anchor backend is configured")
+    path = Path(spec_text[len("toy-file:"):]).resolve()
+    if path.is_relative_to(root.resolve()):
+        raise ContractError("anchor_inside_operator_root", str(path))
+    return path
+
+
+def read_anchor(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise ContractError("anchor_missing", f"{path}: ledger continuity is unknown")
+    anchor = closed(_parse(_read_bytes(path), str(path)), {"schema", "seq", "head_sha256"}, set(), "anchor")
+    seq, head = anchor["seq"], anchor["head_sha256"]
+    if anchor["schema"] != ANCHOR_SCHEMA or isinstance(seq, bool) or not isinstance(seq, int) or seq < 0 \
+            or not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{64}", head) or (seq == 0) != (head == GENESIS):
+        raise ContractError("anchor_malformed", str(path))
+    return anchor
+
+
+def check_continuity(lines: list[str], anchor: dict[str, Any]) -> None:
+    """The ledger must contain the anchored head at the anchored seq; anything shorter or different is refused."""
+
+    seq = anchor["seq"]
+    head = GENESIS if seq == 0 else (sha256_bytes(lines[seq - 1].encode("utf-8")) if len(lines) >= seq else None)
+    if head != anchor["head_sha256"]:
+        raise ContractError("ledger_continuity_mismatch", f"ledger does not extend anchored seq {seq}")
+
+
+def read_anchored_ledger(args: argparse.Namespace) -> list[str]:
+    lines = read_ledger(args.root)
+    check_continuity(lines, read_anchor(anchor_path(args.anchor, args.root)))
+    return lines
+
+
+def advance_anchor(args: argparse.Namespace, seq: int, head: str) -> None:
+    path = anchor_path(args.anchor, args.root)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps({"schema": ANCHOR_SCHEMA, "seq": seq, "head_sha256": head}) + "\n",
+                         encoding="utf-8")
+    temporary.replace(path)
 
 
 def _usage(usage: Any, where: str) -> dict[str, Any]:
@@ -482,7 +553,8 @@ def record_budget(args: argparse.Namespace, spec: dict[str, Any], frame: dict[st
         raise ContractError("ledger_init_scope", "only tranche 1 starts a ledger")
     if args.init and ledger_path(args.root).exists():
         raise ContractError("ledger_already_initialized", str(ledger_path(args.root)))
-    lines = read_ledger(args.root)
+    lines = read_anchored_ledger(args)
+    check_release(args, spec, frame, auth)
     if not lines and not args.init:
         raise ContractError("ledger_missing", "a missing or emptied ledger is never a fresh one; --init starts it")
     state = replay_ledger(lines, auth, spec)
@@ -507,10 +579,11 @@ def record_budget(args: argparse.Namespace, spec: dict[str, Any], frame: dict[st
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(line + "\n")
+    advance_anchor(args, record["seq"], after["head"])
     tranche = auth["tranche"]
     return {"appended_seq": record["seq"], "tranche_attempts": after["per_tranche"].get(tranche, 0),
             "tranche_cap": auth["call_cap"], "global_attempts": after["total"],
-            "global_cap": spec["ramp"]["total_cap"], "live_calls_made": 0}
+            "global_cap": spec["ramp"]["total_cap"], "anchor_trust": ANCHOR_TRUST, "live_calls_made": 0}
 
 
 # --- tranche records and advancement --------------------------------------
@@ -770,12 +843,14 @@ def main(argv: list[str] | None = None) -> int:
         command(name, auth=False).add_argument("--tranche", type=int, required=True)
     pre = command("preflight")
     pre.add_argument("--roster", type=Path)
-    pre.add_argument("--release", type=Path)
-    pre.add_argument("--prior-report", type=Path)
-    pre.add_argument("--prior-auth", type=Path)
-    pre.add_argument("--prior-records", type=Path)
-    pre.add_argument("--prior-intake-report", type=Path)
     budget = command("record-budget")
+    for sub in (pre, budget):
+        sub.add_argument("--anchor", required=True)
+        sub.add_argument("--release", type=Path)
+        sub.add_argument("--prior-report", type=Path)
+        sub.add_argument("--prior-auth", type=Path)
+        sub.add_argument("--prior-records", type=Path)
+        sub.add_argument("--prior-intake-report", type=Path)
     budget.add_argument("--entry", required=True)
     budget.add_argument("--init", action="store_true")
     command("validate-ledger")
