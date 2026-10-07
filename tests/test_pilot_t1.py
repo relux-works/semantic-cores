@@ -21,6 +21,8 @@ from unittest import mock
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 TOOL = REPOSITORY_ROOT / "tools" / "pilot_t1.py"
 FAKE = REPOSITORY_ROOT / "tests" / "fixtures" / "pilot_t1_fake_transport.py"
+FAKE_GEMINI_SETTINGS = REPOSITORY_ROOT / "tests" / "fixtures" / "pilot_t1_fake_gemini_settings.mjs"
+INSTALLED_GEMINI = shutil.which("gemini")
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from tests.test_corpus_contract import frozen_dir
@@ -39,9 +41,10 @@ class Harness:
         self.home = tmp / "home"
         rwh = self.home.joinpath(*t1.ACCEPTED_RWH)
         rwh.parent.mkdir(parents=True)
-        for target in [self.bin / name for name in BINS if name != "rwh"] + [rwh]:
+        for target in [self.bin / name for name in BINS if name not in ("rwh", "gemini")] + [rwh]:
             shutil.copy(FAKE, target)
             target.chmod(0o755)
+        (self.bin / "gemini").symlink_to(self.gemini_package("gemini-pkg"))
         # A PATH rwh that is not the accepted build must never be dispatched.
         (self.bin / "rwh").write_text("#!/bin/sh\nexit 99\n")
         (self.bin / "rwh").chmod(0o755)
@@ -49,6 +52,16 @@ class Harness:
         self.provenance.write_text(f'Owner replied: "{t1.OWNER_QUOTE}, сколько можно уже)".\n', "utf-8")
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", HOME=str(self.home),
                         FAKE_ROOT=str(self.root), FAKE_MODE=mode)
+
+    def gemini_package(self, name: str) -> Path:
+        """A fake installed Gemini package: <pkg>/dist/index.js plus its settings loader, like the real layout."""
+
+        dist = self.tmp / name / "dist"
+        (dist / "src" / "config").mkdir(parents=True)
+        shutil.copy(FAKE, dist / "index.js")
+        (dist / "index.js").chmod(0o755)
+        shutil.copy(FAKE_GEMINI_SETTINGS, dist / "src" / "config" / "settings.js")
+        return dist / "index.js"
 
     def cli(self, *args: object) -> subprocess.CompletedProcess[str]:
         return subprocess.run([sys.executable, str(TOOL), *map(str, args)], capture_output=True, text=True,
@@ -326,7 +339,7 @@ class T1Test(unittest.TestCase):
         self.assertIn("run_locked", h.run(sha).stderr)
         (h.root / "run.lock").unlink()
         (h.bin / "gemini").unlink()
-        (h.bin / "gemini").symlink_to(h.bin / "claude")
+        (h.bin / "gemini").symlink_to(h.gemini_package("gemini-pkg-swapped"))
         self.assertIn("transport_binary_changed", h.run(sha).stderr)
         self.assertEqual(h.calls(), [])
 
@@ -360,6 +373,129 @@ class T1Test(unittest.TestCase):
             self.assertEqual(caught.exception.code, "prepared_input_over_reservation")
         self.assertEqual(g.calls(), [])
 
+    # Claim (regression, real defect 1): the reviewed route's plan-mode prerequisite is caught at freeze, before
+    # any reservation or dispatch. Narrowing mutant: the per-invocation settings keep the key but leave plan off
+    # (GEMINI_SYSTEM_SETTINGS plan=False) -> freeze refuses and nothing is dispatched. Positive control: the
+    # unmutated route freezes and every Gemini dispatch carries a task-owned settings file with plan on.
+    # Limit: the fake loader stands in for the installed one here; test_installed_gemini_plan_route covers that.
+    def test_gemini_plan_prerequisite_refused_before_dispatch(self) -> None:
+        h = Harness(self.tmp)
+        env = {"PATH": h.env["PATH"], "HOME": h.env["HOME"]}
+        mutant = {"experimental": {"plan": False}}
+        with mock.patch.dict(os.environ, env), mock.patch.object(t1, "GEMINI_SYSTEM_SETTINGS", mutant), \
+                self.assertRaises(ContractError) as caught:
+            t1.load_routes()
+        self.assertEqual(caught.exception.code, "transport_route_unsupported")
+        # Hostile user setting: experimental.plan=false in ~/.gemini cannot switch the task-owned flag off.
+        (h.home / ".gemini").mkdir()
+        (h.home / ".gemini" / "settings.json").write_text(json.dumps({"experimental": {"plan": False}}))
+        sha = h.freeze()
+        out = h.run(sha)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        gemini = [c for c in h.calls() if c["bin"] == "gemini"]
+        self.assertTrue(gemini)
+        for call in gemini:
+            self.assertEqual(call["argv"][call["argv"].index("--approval-mode") + 1], "plan")  # no-write mode kept
+            self.assertNotIn("--yolo", call["argv"])
+            settings = Path(call["env"]["GEMINI_CLI_SYSTEM_SETTINGS_PATH"])
+            self.assertEqual(json.loads(settings.read_text()), {"experimental": {"plan": True}})
+            self.assertTrue(settings.resolve().is_relative_to((h.root / "native").resolve()))  # task-owned, never the user's account
+            self.assertFalse(Path(call["cwd"]).resolve().is_relative_to(REPOSITORY_ROOT))
+        self.assertEqual(json.loads((h.home / ".gemini" / "settings.json").read_text()),
+                         {"experimental": {"plan": False}})  # user settings untouched
+
+    # Claim (regression, real defect 1, installed code): the installed Gemini CLI's own settings loader, run
+    # offline with no model call, refuses the original route (no task-owned settings, exactly the T1 failure) and
+    # accepts the corrected one, also against a hostile user setting. The installed config parser still guards
+    # plan on experimental.plan, so this probe tests the flag that failed. Limit: skipped without a gemini binary;
+    # it proves settings acceptance only, not a live model response.
+    @unittest.skipUnless(INSTALLED_GEMINI, "installed gemini CLI not present")
+    def test_installed_gemini_plan_route(self) -> None:
+        binary = os.path.realpath(INSTALLED_GEMINI)
+        config_js = Path(binary).parent / "src" / "config" / "config.js"
+        self.assertIn("experimental?.plan", config_js.read_text("utf-8"))
+        work = self.tmp / "work"
+        work.mkdir()
+        t1.gemini_preflight(binary, work)  # corrected route: admitted
+        with self.assertRaises(ContractError) as caught:
+            t1.gemini_preflight(binary, work, {"GEMINI_CLI_SYSTEM_SETTINGS_PATH": str(work / "absent.json")})
+        self.assertEqual(caught.exception.code, "transport_route_unsupported")  # original route: refused
+        home = self.tmp / "hostile-home"
+        (home / ".gemini").mkdir(parents=True)
+        (home / ".gemini" / "settings.json").write_text(json.dumps({"experimental": {"plan": False}}))
+        t1.gemini_preflight(binary, work, {**t1.gemini_isolation(work), "HOME": str(home),
+                                           "GEMINI_CLI_HOME": str(home)})
+        with self.assertRaises(ContractError):
+            t1.gemini_preflight(binary, work, {"GEMINI_CLI_SYSTEM_SETTINGS_PATH": str(work / "absent.json"),
+                                               "HOME": str(home), "GEMINI_CLI_HOME": str(home)})
+
+    # Claim (regression, real defect 2): every Claude dispatch replaces the default coding system prompt, loads
+    # no setting sources, CLAUDE.md, auto-memory or skills, runs tools-off in an empty cwd outside the repo, and
+    # still sends the exact slot prompt on stdin with the frozen model/effort. Narrowing mutants: each one drops a
+    # single isolation element while the rest stays (the argv flag, the env switch, or the cwd) and this test
+    # fails. Limit: proves local invocation assembly only; the actual token reduction is unmeasured.
+    def test_claude_inference_context_isolated(self) -> None:
+        h = Harness(self.tmp)
+        out = h.run(h.freeze())
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.check_claude_isolation(h)
+        argv, _ = t1.command({"transport": "claude", "binary": "claude", "model_id": "claude-opus-5-5",
+                              "effort": "medium"}, self.write_prompt("exact prompt"), self.tmp)
+        mutants = {
+            "system prompt kept": [a for a in argv if a not in ("--system-prompt", t1.CLAUDE_SYSTEM_PROMPT)],
+            "settings loaded": [a for i, a in enumerate(argv) if a != "--setting-sources"
+                                and not (i and argv[i - 1] == "--setting-sources")],
+            "skills loaded": [a for a in argv if a != "--disable-slash-commands"],
+        }
+        for label, mutant in mutants.items():
+            with self.subTest(label), self.assertRaises((AssertionError, ValueError)):
+                self.check_claude_argv(mutant)
+        with mock.patch.object(t1, "CLAUDE_ENV", {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}):
+            env, cwd = t1.isolation({"transport": "claude"}, self.tmp / "a1", self.tmp)
+        self.assertNotIn("CLAUDE_CODE_DISABLE_CLAUDE_MDS", env)  # the env mutant is observable to the check
+        self.assertFalse(cwd.is_relative_to(REPOSITORY_ROOT))
+
+    def write_prompt(self, text: str) -> Path:
+        path = self.tmp / "prompt.txt"
+        path.write_text(text, "utf-8")
+        return path
+
+    def check_claude_argv(self, argv: list[str]) -> None:
+        self.assertEqual(argv[argv.index("--system-prompt") + 1], t1.CLAUDE_SYSTEM_PROMPT)
+        self.assertEqual(argv[argv.index("--setting-sources") + 1], "")
+        self.assertEqual(argv[argv.index("--tools") + 1], "")
+        self.assertIn("--disable-slash-commands", argv)
+        self.assertIn("--strict-mcp-config", argv)
+        self.assertNotIn("--append-system-prompt", argv)
+
+    def check_claude_isolation(self, h: Harness) -> None:
+        ledger = {e["attempt"]: e for e in h.ledger() if e["type"] == "reserve"}
+        claude = [c for c in h.calls() if c["bin"] == "claude"]
+        self.assertTrue(claude)
+        for call in claude:
+            self.check_claude_argv(call["argv"])
+            self.assertEqual(call["env"]["CLAUDE_CODE_DISABLE_CLAUDE_MDS"], "1")
+            self.assertEqual(call["env"]["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1")
+            cwd = Path(call["cwd"]).resolve()
+            self.assertFalse(cwd.is_relative_to(REPOSITORY_ROOT) or cwd.is_relative_to(h.root.resolve()))
+            self.assertEqual(os.listdir(cwd), [])  # a fresh empty dir per dispatch, no project files
+            route = ledger[call["attempt"]]["route"]
+            self.assertEqual(call["argv"][call["argv"].index("--model") + 1], route["model_id"])
+            self.assertEqual(call["argv"][call["argv"].index("--effort") + 1], route["effort"])
+            prompt = (h.root / "native" / call["attempt"] / "prompt.txt").read_bytes()
+            self.assertEqual(t1.sha256_bytes(prompt), ledger[call["attempt"]]["prompt_sha256"])  # verbatim
+
+    # Claim: the installed Claude CLI offers every isolation option used (offline --help and the binary's own
+    # env switch names); a missing option would make the route unverifiable. Limit: skipped without claude.
+    @unittest.skipUnless(shutil.which("claude"), "installed claude CLI not present")
+    def test_installed_claude_isolation_options(self) -> None:
+        usage = subprocess.run(["claude", "--help"], capture_output=True, text=True, timeout=60, check=False)
+        for flag in ("--system-prompt", "--setting-sources", "--disable-slash-commands", "--tools",
+                     "--strict-mcp-config", "--no-session-persistence"):
+            self.assertIn(flag, usage.stdout)
+        data = Path(os.path.realpath(shutil.which("claude"))).read_bytes()
+        for key in t1.CLAUDE_ENV:
+            self.assertIn(key.encode(), data)
 
 if __name__ == "__main__":
     unittest.main()

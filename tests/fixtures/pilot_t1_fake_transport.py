@@ -12,7 +12,13 @@ import sys
 from pathlib import Path
 
 name = Path(sys.argv[0]).name
+name = "gemini" if name == "index.js" else name  # installed Gemini resolves to <pkg>/dist/index.js
 mode = os.environ.get("FAKE_MODE", "")
+if name == "gemini" and "plan" in sys.argv:  # mirrors installed 0.29.5: plan needs experimental.plan, pre-model
+    path = os.environ.get("GEMINI_CLI_SYSTEM_SETTINGS_PATH", "")
+    if not (path and json.loads(Path(path).read_text()).get("experimental", {}).get("plan") is True):
+        print('Approval mode "plan" is only available when experimental.plan is enabled.', file=sys.stderr)
+        sys.exit(41)
 if sys.argv[1:] == ["run", "--help"]:  # offline capability probe of the accepted rwh; no model is called
     if mode != "rwh-no-run":
         print("Usage of rwh run:\n  -backend\n  -bash-network\n  -bundle\n  -effort\n  -max-model-steps\n"
@@ -25,7 +31,10 @@ open_attempts = {e["attempt"] for e in lines if e["type"] == "reserve"} - {
 if len(open_attempts) != 1:
     sys.exit(97)  # dispatched without exactly one open reservation
 with open(root.parent / "fake-calls.log", "a") as log:
-    log.write(json.dumps({"bin": name, "argv": sys.argv[1:], "attempt": min(open_attempts)}) + "\n")
+    log.write(json.dumps({"bin": name, "argv": sys.argv[1:], "attempt": min(open_attempts), "cwd": os.getcwd(),
+                          "env": {k: os.environ.get(k) for k in ("CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+                                                                 "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+                                                                 "GEMINI_CLI_SYSTEM_SETTINGS_PATH")}}) + "\n")
 
 if name == "gemini":
     prompt = sys.argv[sys.argv.index("-p") + 1]

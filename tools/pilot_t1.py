@@ -54,6 +54,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,6 +79,21 @@ OWNER_QUOTE = "ды херачь уже автономно и доделывай
 LABEL_CLAIM = "model-agreement; not human-reference accuracy; pilot-ineligible for core qualification"
 POOLS = {"attempts": 100, "input_tokens": 500_000, "output_tokens": 200_000, "operator_seconds": 2 * 3600}
 TIMEOUTS = {"claude": 300, "codex": 300, "gemini": 300, "rwh": 180}
+# Installed Gemini CLI 0.29.5 refuses `--approval-mode plan` (read-only) unless experimental.plan is on, and
+# it fails that check before any model access. The flag is enabled per invocation through a task-owned system
+# settings file (GEMINI_CLI_SYSTEM_SETTINGS_PATH; merged last, so a user setting cannot switch it off). The
+# user account settings and login under ~/.gemini are read, never written.
+GEMINI_SYSTEM_SETTINGS = {"experimental": {"plan": True}}
+GEMINI_PROBE = (
+    "const s = await import(process.argv[1]);"
+    "const m = s.loadSettings(process.cwd()).merged;"
+    "console.log(JSON.stringify({plan: m.experimental?.plan === true}));")
+# Claude CLI defaults load a coding-agent system prompt, CLAUDE.md files, user/project settings (hooks,
+# plugins) and skills. An inference slot needs none of them: the default prompt is replaced by this neutral
+# line, setting sources are empty, CLAUDE.md and auto-memory loads are disabled, skills are off and the cwd is
+# an empty directory outside any repository. The slot prompt itself still goes verbatim on stdin.
+CLAUDE_SYSTEM_PROMPT = "Answer the user's message directly in your final response."
+CLAUDE_ENV = {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 MUSE_STEPS = 6
 # role -> (model_id, effort, transport, credential reference). Checked against the accepted selection.
 ROUTES = {
@@ -144,6 +160,9 @@ def resolve_binary(transport: str) -> str:
         binary = shutil.which(transport)
         if binary is None:
             raise ContractError("transport_missing", transport)
+        if transport == "gemini":
+            with tempfile.TemporaryDirectory(prefix="pilot-t1-gemini-probe-") as scratch:
+                gemini_preflight(os.path.realpath(binary), Path(scratch))
         return os.path.realpath(binary)
     rwh = Path.home().joinpath(*ACCEPTED_RWH)
     if not os.access(rwh, os.X_OK):
@@ -159,6 +178,32 @@ def resolve_binary(transport: str) -> str:
     if missing:
         raise ContractError("transport_route_unsupported", f"{rwh} run lacks {missing}")
     return os.path.realpath(rwh)
+
+
+def gemini_isolation(workdir: Path) -> dict[str, str]:
+    """Write the per-invocation system settings into a task-owned dir; return the env override that points at it."""
+
+    path = workdir / "gemini-system-settings.json"
+    path.write_text(json.dumps(GEMINI_SYSTEM_SETTINGS), "utf-8")
+    return {"GEMINI_CLI_SYSTEM_SETTINGS_PATH": str(path)}
+
+
+def gemini_preflight(binary: str, workdir: Path, env: dict[str, str] | None = None) -> None:
+    """Offline: load the installed CLI's own settings merge with the exact env and cwd of the dispatch and refuse
+    unless plan mode would be accepted. Runs no model, prints only one boolean, never the settings themselves."""
+
+    settings_js = Path(binary).parent / "src" / "config" / "settings.js"
+    if not settings_js.is_file():
+        raise ContractError("transport_route_unsupported", f"gemini settings loader not found at {settings_js}")
+    child_env = dict(os.environ, **(env if env is not None else gemini_isolation(workdir)))
+    try:
+        probe = subprocess.run(["node", "--input-type=module", "-e", GEMINI_PROBE, settings_js.as_uri()],
+                               capture_output=True, text=True, cwd=workdir, env=child_env, timeout=30, check=False)
+        verdict = json.loads(probe.stdout.strip().splitlines()[-1])
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+        raise ContractError("transport_route_unsupported", "gemini plan-mode probe failed to read") from None
+    if verdict.get("plan") is not True:
+        raise ContractError("transport_route_unsupported", "gemini --approval-mode plan needs experimental.plan")
 
 
 def slot_language(cell: str, slot: str) -> str:
@@ -311,13 +356,15 @@ def tally(lines: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def command(route: dict[str, Any], prompt_file: Path, out: Path) -> tuple[list[str], bytes | None]:
-    """Exact argv per route. Tools are disabled or read-only; the prompt goes on stdin where possible."""
+    """Exact argv per route. Tools are disabled or read-only; the prompt goes on stdin where possible.
+    `isolation` gives the env override and cwd each route must be dispatched with."""
 
     binary, model, effort = route["binary"], route["model_id"], route["effort"]
     prompt = prompt_file.read_bytes()
     if route["transport"] == "claude":
         return [binary, "-p", "--model", model, "--effort", effort, "--output-format", "json", "--tools", "",
-                "--no-session-persistence", "--strict-mcp-config"], prompt
+                "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+                "--system-prompt", CLAUDE_SYSTEM_PROMPT, "--disable-slash-commands"], prompt
     if route["transport"] == "codex":
         return [binary, "exec", "-m", model, "-c", f'model_reasoning_effort="{effort}"', "--sandbox", "read-only",
                 "--skip-git-repo-check", "--ephemeral", "--json", "-o", str(out / "last_message.txt"), "-"], prompt
@@ -335,6 +382,17 @@ def command(route: dict[str, Any], prompt_file: Path, out: Path) -> tuple[list[s
     return [binary, "run", "--bundle", str(bundle), "--out", str(out / "rwh"), "--provider", "muse", "--model", model,
             "--effort", effort, "--max-model-steps", str(MUSE_STEPS), "--timeout", "2m", "--backend", "seatbelt",
             "--bash-network=false"], None
+
+
+def isolation(route: dict[str, Any], out: Path, sandbox: Path) -> tuple[dict[str, str], Path]:
+    """(env override, cwd) of one dispatch. Claude and Gemini run in an empty task-owned dir outside the repo."""
+
+    if route["transport"] == "claude":
+        return dict(CLAUDE_ENV), Path(tempfile.mkdtemp(prefix=f"pilot-t1-{out.name}-"))
+    if route["transport"] == "gemini":
+        cwd = Path(tempfile.mkdtemp(prefix=f"pilot-t1-{out.name}-"))
+        return gemini_isolation(out), cwd
+    return {}, sandbox
 
 
 def parse_native(transport: str, out: Path, stdout: bytes) -> tuple[str | None, dict[str, Any]]:
@@ -597,9 +655,13 @@ class Run:
         argv, stdin = command(route, out / "prompt.txt", out)
         sandbox = self.root / "sandbox"
         sandbox.mkdir(exist_ok=True)
+        env, cwd = isolation(route, out, sandbox)
+        # Gemini plan-mode acceptance was proven offline by resolve_binary at freeze and at run open (before any
+        # reservation) with this same settings file shape; a dispatch-time refusal would orphan the reservation.
+        (out / "isolation.json").write_text(json.dumps({"env_override_keys": sorted(env), "cwd": str(cwd)}))
         start = time.monotonic()
         try:
-            proc = subprocess.run(argv, input=stdin, capture_output=True, cwd=sandbox,
+            proc = subprocess.run(argv, input=stdin, capture_output=True, cwd=cwd, env=dict(os.environ, **env),
                                   timeout=TIMEOUTS[route["transport"]], check=False)
             stdout, stderr, code = proc.stdout, proc.stderr, proc.returncode
         except subprocess.TimeoutExpired as error:
