@@ -36,6 +36,9 @@ with open(root.parent / "fake-calls.log", "a") as log:
                                                                  "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
                                                                  "GEMINI_CLI_SYSTEM_SETTINGS_PATH")}}) + "\n")
 
+if name == "gemini" and mode == "gemini-config-fail":  # the parent T1 stop: CLI config error, no model
+    print("Error: synthetic Gemini CLI configuration failure", file=sys.stderr)
+    sys.exit(41)
 if name == "gemini":
     prompt = sys.argv[sys.argv.index("-p") + 1]
 elif name == "rwh":

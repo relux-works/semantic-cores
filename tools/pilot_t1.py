@@ -20,6 +20,13 @@ Two subcommands, both exit 1 with ``REFUSE <code>`` on a refusal:
       with the accepted source-bound validators. Semantic failures are never
       re-asked; a transport failure with known usage gets the single spec retry.
 
+  prepare-continuation --root NEW_DIR --parent-root STOPPED --parent-manifest-sha256 SHA
+                       --parent-ledger-sha256 SHA --frozen DIR
+      Offline. Verifies a stopped parent (manifest, chained ledger, native envelopes, author units, frozen
+      digests, routes) without writing to it, and opens a distinct child root whose ledger carries every
+      parent charge and imports only validated author units. `run` on the child additionally requires
+      --continuation-decision: a separate file naming the child manifest digest (never the parent provenance).
+
 Accounting (operative amendment, see .spec/STORY-261005-3o3qnu/t1-operative-amendment.md):
   * ``attempts`` counts role-request attempts against the historical cap of 100;
     it is not relabeled as "underlying calls". Native-visible calls and hidden
@@ -277,6 +284,182 @@ def freeze(root: Path, frozen: Path, provenance: Path) -> dict[str, Any]:
     return {"root": str(root), "manifest_sha256": sha256_bytes(body), "slots": len(slots), "live_calls_made": 0}
 
 
+# --- offline continuation of a permanently stopped root ----------------------------
+# See .spec/STORY-261005-3o3qnu/t1-continuation-c1.md. The stopped parent is read, never written; it keeps
+# refusing `run`. A distinct child root imports the parent's charges and its validated author units, so the
+# historical pools never reset, and it refuses to dispatch until a separate continuation decision is bound.
+
+# Operator labor carried per parent root: the larger of observed session seconds and this estimate. The
+# T1 parent session logged 33s; the operator estimate was ~10 minutes. Neither is exact human labor.
+CARRIED_OPERATOR_ESTIMATE_SECONDS = 600
+DECISION_MARKER = "CONTINUATION-DECISION"
+
+
+def _file_sha(path: Path, code: str) -> str:
+    try:
+        return sha256_bytes(path.read_bytes())
+    except OSError:
+        raise ContractError(code, str(path)) from None
+
+
+def verify_parent(parent: Path, parent_sha: str, frozen: Path, ledger_sha: str) -> dict[str, Any]:
+    """Re-derive everything a child imports from the stopped parent's own evidence; refuse any drift."""
+
+    try:
+        body = (parent / "manifest.json").read_bytes()
+    except OSError:
+        raise ContractError("parent_manifest_missing", str(parent)) from None
+    if sha256_bytes(body) != parent_sha:
+        raise ContractError("parent_manifest_hash_mismatch", str(parent))
+    manifest = json.loads(body)
+    if "continuation" in manifest:
+        raise ContractError("parent_is_continuation", "chained continuations are out of scope")
+    frame = cc.load_frozen(frozen)
+    pp.load_evaluator(frozen)
+    current = {"pilot_spec": pc.PILOT_JSON_SHA256, "selection": SELECTION_SHA256, "evaluator": pp.EVALUATOR_SHA256,
+               "muse_amendment": sha256_bytes(MUSE_JSON.read_bytes()), **frame["hashes"]}
+    if manifest["digests"] != current:
+        raise ContractError("parent_core_incompatible", "frozen core/evaluator/spec digests differ")
+    if manifest["pools"] != POOLS or manifest["slots"] != [list(s) for s in pc.planned_slots(pc.load_pilot_spec(),
+                                                                                              TRANCHE)]:
+        raise ContractError("parent_plan_incompatible", "pools or planned slots differ")
+    for role, route in manifest["routes"].items():
+        model, effort, transport, credential = ROUTES[role]
+        if (route["model_id"], route["effort"], route["transport"], route["credential_ref"]) != (
+                model, effort, transport, credential):
+            raise ContractError("parent_route_incompatible", role)
+    ledger_bytes = (parent / "ledger.jsonl").read_bytes() if (parent / "ledger.jsonl").exists() else b""
+    if sha256_bytes(ledger_bytes) != ledger_sha:  # pins the final line too; the chain alone cannot
+        raise ContractError("parent_ledger_hash_mismatch", str(parent / "ledger.jsonl"))
+    parent_ledger = Ledger(parent, parent_sha)
+    lines = parent_ledger.lines
+    state = tally(lines)
+    if not state["stopped"]:
+        raise ContractError("parent_not_stopped", "a live root resumes itself; only a stopped root is continued")
+    if state["open"]:
+        raise ContractError("parent_open_reservation", str(sorted(state["open"])))
+    results = {e["attempt"]: e for e in lines if e["type"] == "result"}
+    reserves = {e["attempt"]: e for e in lines if e["type"] == "reserve"}
+    imported, failed, evidence = {}, {}, {}
+    for key, slot in state["done"].items():
+        cell, role, _ = key.split("/")
+        if role != "author" or slot["status"] != "valid":
+            continue  # only validated author units are reused; every other slot is observed again
+        attempt = slot["final"]
+        native = parent / "native" / attempt
+        prompt_sha = _file_sha(native / "prompt.txt", "parent_evidence_missing")
+        if prompt_sha != reserves[attempt]["prompt_sha256"]:
+            raise ContractError("parent_evidence_tampered", f"{attempt}: prompt")
+        stdout = (native / "stdout.txt").read_bytes() if (native / "stdout.txt").exists() else None
+        if stdout is None:
+            raise ContractError("parent_evidence_missing", f"{attempt}: stdout")
+        text, usage = parse_native(reserves[attempt]["route"]["transport"], native, stdout)
+        if text is None or usage != results[attempt]["usage"]:
+            raise ContractError("parent_evidence_tampered", f"{attempt}: native envelope vs ledger result")
+        try:
+            record = json.loads(strip_fence(text))
+        except ValueError:
+            raise ContractError("parent_evidence_tampered", f"{attempt}: author body") from None
+        unit_path = parent / "artifacts" / f"unit-{cell}.json"
+        try:
+            unit_bytes = unit_path.read_bytes()
+        except OSError:
+            raise ContractError("parent_evidence_missing", str(unit_path)) from None
+        if unit_bytes != json.dumps({"cell": cell, "language": cell[:2], **record}, ensure_ascii=False,
+                                    indent=2).encode():  # exact bytes Run.save wrote from the native output
+            raise ContractError("parent_evidence_tampered", f"{unit_path.name} differs from the native output")
+        imported[key] = {"parent_attempt": attempt, "unit": unit_path.name, "unit_sha256": sha256_bytes(unit_bytes),
+                         "stdout_sha256": sha256_bytes(stdout), "prompt_sha256": prompt_sha,
+                         "stderr_sha256": _file_sha(native / "stderr.txt", "parent_evidence_missing"),
+                         "exit_sha256": _file_sha(native / "exit_code.txt", "parent_evidence_missing")}
+        evidence[unit_path.name] = unit_bytes
+    imported_attempts = {v["parent_attempt"] for v in imported.values()}
+    for attempt, reserve in reserves.items():  # in ledger order: the last attempt of a slot wins
+        if attempt in imported_attempts:
+            continue
+        if results[attempt]["outcome"] not in ("transport_failure", "interrupted"):
+            # Supported parent shape is {validated author imports, no-output transport failures}; any other
+            # observed outcome would be silently observed again in the child, which is a semantic reroll.
+            raise ContractError("parent_shape_unsupported", f"{attempt}: {results[attempt]['outcome']}")
+        if not _confirmed_no_output(parent / "native" / attempt):
+            raise ContractError("parent_failed_slot_has_output",
+                                f"{attempt}: a failed slot with any (or unreadable) model output is never redispatched")
+        failed[reserve["slot_key"]] = attempt  # charged and kept in parent evidence; one repaired attempt
+    observed_seconds = state["operator_seconds"]
+    carried = {"attempts": state["attempts"], "input_tokens": state["input_tokens"],
+               "output_tokens": state["output_tokens"], "native_visible_calls": state["native_visible_calls"],
+               "muse_requests": state["muse_requests"],
+               "operator_seconds": max(observed_seconds, CARRIED_OPERATOR_ESTIMATE_SECONDS),
+               "operator_seconds_observed": observed_seconds,
+               "operator_seconds_basis": f"max(observed session {observed_seconds}s, operator estimate "
+                                         f"{CARRIED_OPERATOR_ESTIMATE_SECONDS}s); not exact human labor"}
+    return {"manifest": manifest, "ledger_sha256": sha256_bytes(ledger_bytes), "ledger_head": parent_ledger.head,
+            "stop": state["stopped"], "carried": carried, "imported": imported,
+            "transport_failed": failed, "units": evidence}
+
+
+def _confirmed_no_output(native: Path) -> bool:
+    """True only for a readable, empty stdout and no side-channel response; anything ambiguous is output."""
+    try:
+        stdout = (native / "stdout.txt").read_bytes()
+    except OSError:
+        return False  # an unreadable envelope is not a proved absence
+    if stdout.strip():
+        return False  # any bytes, even framing or partial JSON without usage, may carry a model response
+    return not any((native / name).exists() for name in ("last_message.txt", "rwh"))
+
+
+def prepare_continuation(root: Path, parent: Path, parent_sha: str, ledger_sha: str, frozen: Path
+                         ) -> dict[str, Any]:
+    if root.exists():
+        raise ContractError("output_root_used", f"{root}: a previously used root never restarts its budget")
+    if root.resolve() == parent.resolve():
+        raise ContractError("output_root_used", "the parent root is never reused")
+    found = verify_parent(parent, parent_sha, frozen, ledger_sha)
+    manifest = dict(found["manifest"])
+    remaining_keys = [f"{c}/{r}/{s}" for c, r, s in manifest["slots"] if f"{c}/{r}/{s}" not in found["imported"]]
+    remaining = {f: sum(manifest["slot_reservations"][k][f] for k in remaining_keys)
+                 for f in ("input_tokens", "output_tokens")}
+    headroom = {f: POOLS[f] - found["carried"][f] for f in ("input_tokens", "output_tokens", "attempts",
+                                                           "operator_seconds")}
+    manifest.update({
+        "schema": "pilot-t1-manifest/1+continuation", "created_at": now(),
+        "continuation": {
+            "parent_root": str(parent.resolve()), "parent_manifest_sha256": parent_sha,
+            "parent_ledger_sha256": found["ledger_sha256"], "parent_ledger_head": found["ledger_head"],
+            "parent_stop": found["stop"], "carried": found["carried"], "imported_slots": found["imported"],
+            "transport_failed_slots": found["transport_failed"],
+            "remaining_slots": len(remaining_keys), "remaining_planned_reservation": remaining,
+            "headroom_after_carry": headroom,
+            "decision": {"status": "required", "marker": DECISION_MARKER,
+                         "rule": "a separate owner decision naming this manifest digest; the parent owner "
+                                 "provenance alone is prior authority and is refused"},
+            "pools": "historical T1 pools, cumulative with the parent; no reset, no increase, no T2/T3"}})
+    for field in ("input_tokens", "output_tokens"):
+        if remaining[field] > headroom[field]:
+            raise ContractError("planned_reservation_over_pool", f"{field}: {remaining[field]} > {headroom[field]}")
+    if len(remaining_keys) > headroom["attempts"]:
+        raise ContractError("planned_reservation_over_pool", f"attempts: {len(remaining_keys)}")
+    root.mkdir(parents=True)
+    (root / "artifacts").mkdir()
+    for name, data in found["units"].items():
+        (root / "artifacts" / name).write_bytes(data)
+    body = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True).encode() + b"\n"
+    (root / "manifest.json").write_bytes(body)
+    ledger = Ledger(root, sha256_bytes(body), create=True)
+    ledger.append({"type": "import", "parent_manifest_sha256": parent_sha,
+                   "parent_ledger_sha256": found["ledger_sha256"], "carried": found["carried"], "at": now()})
+    for key, item in found["imported"].items():
+        ledger.append({"type": "slot", "slot_key": key, "status": "valid", "code": "imported_from_parent",
+                       "final": item["parent_attempt"], "imported": True, "label_claim": None})
+    return {"root": str(root), "manifest_sha256": sha256_bytes(body), "parent_manifest_sha256": parent_sha,
+            "parent_ledger_sha256": found["ledger_sha256"], "carried": found["carried"],
+            "imported_slots": sorted(found["imported"]), "transport_failed_slots": found["transport_failed"],
+            "remaining_slots": len(remaining_keys), "remaining_planned_reservation": remaining,
+            "headroom_after_carry": headroom, "decision": "required; not granted by prepare",
+            "live_calls_made": 0}
+
+
 # --- append-only ledger ------------------------------------------------------------
 
 
@@ -349,6 +532,10 @@ def tally(lines: list[dict[str, Any]]) -> dict[str, Any]:
             state["operator_seconds"] += entry["seconds"]
         elif kind == "stop":
             state["stopped"] = entry["code"]
+        elif kind == "import":  # a continuation carries every parent charge; nothing is released
+            for field in ("attempts", "input_tokens", "output_tokens", "operator_seconds", "native_visible_calls",
+                          "muse_requests"):
+                state[field] += entry["carried"][field]
     return state
 
 
@@ -481,7 +668,8 @@ def mutate(source: str, inventory: dict[str, Any], kind: str, numbers: Any
 
 
 class Run:
-    def __init__(self, root: Path, frozen: Path, manifest_sha: str, provenance: Path) -> None:
+    def __init__(self, root: Path, frozen: Path, manifest_sha: str, provenance: Path,
+                 decision: Path | None = None) -> None:
         try:
             body = (root / "manifest.json").read_bytes()
         except OSError:
@@ -499,6 +687,40 @@ class Run:
             if resolve_binary(route["transport"]) != route["binary"]:
                 raise ContractError("transport_binary_changed", role)
         self.ledger = Ledger(root, manifest_sha)
+        self.retry_of: dict[str, str] = {}
+        if "continuation" in self.manifest:
+            self.open_continuation(frozen, manifest_sha, decision)
+        elif decision is not None:
+            raise ContractError("continuation_decision_unexpected", "this root is not a continuation")
+
+    def open_continuation(self, frozen: Path, manifest_sha: str, decision: Path | None) -> None:
+        link = self.manifest["continuation"]
+        try:
+            found = verify_parent(Path(link["parent_root"]), link["parent_manifest_sha256"], frozen,
+                                  link["parent_ledger_sha256"])
+        except ContractError as error:
+            raise ContractError("parent_changed_since_prepare", f"{link['parent_root']}: {error}") from None
+        if (found["carried"], found["imported"]) != (link["carried"], link["imported_slots"]):
+            raise ContractError("parent_changed_since_prepare", link["parent_root"])
+        imports = [e for e in self.ledger.lines if e["type"] == "import"]
+        if len(imports) != 1 or self.ledger.lines[1] != imports[0] or imports[0]["carried"] != link["carried"]:
+            raise ContractError("continuation_carry_mismatch", "ledger import differs from the parent charges")
+        for item in link["imported_slots"].values():
+            if _file_sha(self.root / "artifacts" / item["unit"], "imported_unit_missing") != item["unit_sha256"]:
+                raise ContractError("imported_unit_changed", item["unit"])
+        if decision is None:
+            raise ContractError("continuation_decision_missing", "a separate owner decision is required")
+        text = decision.read_bytes()
+        if sha256_bytes(text) == self.manifest["owner_provenance"]["sha256"] or \
+                f"{DECISION_MARKER} {manifest_sha}" not in text.decode("utf-8", "replace"):
+            raise ContractError("continuation_decision_unbound", "prior-only authority or not bound to this root")
+        recorded = [e["sha256"] for e in self.ledger.lines if e["type"] == "decision"]
+        if recorded and recorded[0] != sha256_bytes(text):
+            raise ContractError("continuation_decision_changed", "differs from the recorded decision")
+        if not recorded:
+            self.ledger.append({"type": "decision", "path": str(decision.resolve()), "sha256": sha256_bytes(text),
+                                "at": now()})
+        self.retry_of = dict(link["transport_failed_slots"])
 
     def load(self, name: str) -> Any:
         path = self.root / "artifacts" / name
@@ -719,6 +941,8 @@ class Run:
             self.ledger.append(entry)
             return
         route, retry_of, attempt = self.manifest["routes"][role], None, key.replace("/", ".")
+        if key in self.retry_of:  # the parent's charged transport failure was the first try: one repaired attempt
+            retry_of, attempt = self.retry_of[key], attempt + ".c1"
         while True:
             self.reserve(route, prompt, attempt, key, retry_of)
             text, usage, outcome = self.dispatch(route, prompt, attempt)
@@ -742,6 +966,9 @@ class Run:
             self.stop("muse_transport_failure", attempt)
 
     def execute(self, max_dispatch: int | None) -> dict[str, Any]:
+        stopped = tally(self.ledger.lines)["stopped"]
+        if stopped:  # refused before the lock: a stopped root stays byte-identical (no session line)
+            raise ContractError("run_stopped", f"ledger stop {stopped}; no silent resume")
         lock = self.root / "run.lock"
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -752,8 +979,6 @@ class Run:
         started = time.monotonic()
         try:
             state = tally(self.ledger.lines)
-            if state["stopped"]:
-                raise ContractError("run_stopped", f"ledger stop {state['stopped']}; no silent resume")
             if state["open"]:
                 for attempt in state["open"]:
                     self.ledger.append({"type": "result", "attempt": attempt, "outcome": "interrupted",
@@ -820,12 +1045,23 @@ def main(argv: list[str] | None = None) -> int:
         if name == "run":
             sub.add_argument("--manifest-sha256", required=True)
             sub.add_argument("--max-dispatch", type=int)
+            sub.add_argument("--continuation-decision", type=Path)
+    sub = commands.add_parser("prepare-continuation")
+    sub.add_argument("--root", type=Path, required=True)
+    sub.add_argument("--parent-root", type=Path, required=True)
+    sub.add_argument("--parent-manifest-sha256", required=True)
+    sub.add_argument("--parent-ledger-sha256", required=True)
+    sub.add_argument("--frozen", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "freeze":
             result = freeze(args.root.resolve(), args.frozen, args.owner_provenance)
+        elif args.command == "prepare-continuation":
+            result = prepare_continuation(args.root.resolve(), args.parent_root.resolve(),
+                                          args.parent_manifest_sha256, args.parent_ledger_sha256, args.frozen)
         else:
-            run = Run(args.root.resolve(), args.frozen, args.manifest_sha256, args.owner_provenance)
+            run = Run(args.root.resolve(), args.frozen, args.manifest_sha256, args.owner_provenance,
+                      args.continuation_decision)
             result = run.execute(args.max_dispatch)
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         if not isinstance(error, ContractError):
