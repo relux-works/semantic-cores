@@ -124,6 +124,12 @@ def _append_c2_tail(c: C2Continuation, chains: dict[str, int], usage_by_key: dic
     c.replace_child_ledger(lines[1:])
 
 
+def _set_codex_final(c: C2Continuation, key: str, text: str) -> None:
+    """Mutate only the persisted Codex final while retaining its numeric native envelope."""
+
+    (c.child / "native" / key.replace("/", ".") / "last_message.txt").write_text(text)
+
+
 def _append_synthetic_execution(lines: list[dict], seconds: int = 1, status: str = "completed") -> None:
     """Bind a hand-built local tail to the same finite execution/session shape as production."""
 
@@ -661,6 +667,61 @@ class C2ContinuationTest(unittest.TestCase):
         self.assertEqual(reserve[0]["retry_of"], "en-01.labeller_L1.v.c1")
         self.assertEqual(reserve[0]["route"]["transport"], "codex")
         self.assertEqual(json.loads(out.stdout)["attempts"], 4)
+
+    def test_c2_fresh_codex_empty_and_whitespace_finals_are_transport_failures(self) -> None:
+        """A zero-exit Codex envelope needs a non-blank final before fresh slot admission."""
+
+        for label, final in (("empty", ""), ("whitespace", " \n\t")):
+            with self.subTest(final=label):
+                c = C2Continuation(self.tmp / f"fresh-codex-{label}", child_mode=f"codex-{label}-output")
+                self.assertEqual(c.prepare().returncode, 0)
+                before = len(c.original.calls())
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                report = json.loads(out.stdout)
+                self.assertEqual(report["slots_valid"], 1)  # imported author only
+                slots = {entry["slot_key"]: entry for entry in c.child_ledger() if entry["type"] == "slot"}
+                slot = slots["en-01/labeller_L1/v"]
+                self.assertEqual(slot["status"], "invalid")
+                self.assertEqual(slot["code"], "transport_failure")
+                results = {entry["attempt"]: entry for entry in c.child_ledger() if entry["type"] == "result"}
+                self.assertEqual(results["en-01.labeller_L1.v.c2"]["outcome"], "transport_failure")
+                self.assertEqual(len(results), 1)  # one bounded C2 repair attempt; parent results are carried
+                self.assertEqual(len(c.original.calls()) - before, 1)  # no second reroll, no valid admission
+                self.assertEqual((c.child / "native" / "en-01.labeller_L1.v.c2" / "last_message.txt").read_text(), final)
+
+    def test_c2_restored_codex_empty_and_whitespace_finals_refuse_before_decision(self) -> None:
+        """Restored C2 revalidation must reject blank Codex finals despite zero exit and numeric usage."""
+
+        key = "en-01/labeller_L1/t"
+        for label, final in (("empty", ""), ("whitespace", " \n\t")):
+            with self.subTest(final=label):
+                c = C2Continuation(self.tmp / f"restored-codex-{label}")
+                self.assertEqual(c.prepare().returncode, 0)
+                _append_c2_tail(c, {key: 1})
+                _set_codex_final(c, key, final)
+                before_calls = len(c.original.calls())
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("c2_ledger_shape", out.stderr)
+                self.assertIn("does not match native evidence", out.stderr)
+                self.assertEqual(out.stdout, "")
+                self.assertEqual(len(c.original.calls()), before_calls)
+                self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    def test_c2_restored_nonempty_codex_final_is_admitted(self) -> None:
+        """A supported non-blank Codex native final remains a valid restored slot."""
+
+        c = C2Continuation(self.tmp / "restored-codex-positive")
+        self.assertEqual(c.prepare().returncode, 0)
+        key = "en-01/labeller_L1/t"
+        _append_c2_tail(c, {key: 1})
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout)["slots_valid"], 2)
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual(sum(entry["type"] == "decision" for entry in c.child_ledger()), 1)
 
     # Claim (CRrev2 regression, c2-child-plan-integrity-bypass): the production run entry rederives the
     # complete child plan from pinned parents and refuses narrowed slots, reservations, or pools before the

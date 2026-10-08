@@ -126,7 +126,12 @@ if name == "claude":
                           "usage": {"input_tokens": tokens, "output_tokens": 50}}))
 elif name == "codex":
     out = Path(sys.argv[sys.argv.index("-o") + 1])
-    out.write_text(text)
+    if mode == "codex-empty-output":
+        out.write_text("")
+    elif mode == "codex-whitespace-output":
+        out.write_text(" \n\t")
+    else:
+        out.write_text(text)
     print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": tokens, "output_tokens": 40,
                                                           "reasoning_output_tokens": 10}}))
     if mode == "codex-fail":

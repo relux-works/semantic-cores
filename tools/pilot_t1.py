@@ -1310,7 +1310,11 @@ def parse_native(transport: str, out: Path, stdout: bytes) -> tuple[str | None, 
                              "output_tokens": _native_count(u["output_tokens"])
                              + _native_count(u.get("reasoning_output_tokens", 0))}
             text = (out / "last_message.txt").read_text("utf-8")
-            return text, usage
+            # A zero exit plus numeric usage is not a Codex final by itself.  Keep
+            # the native envelope as a transport failure when the final is empty
+            # or whitespace-only so fresh dispatch and C2 restore derive the same
+            # non-success outcome.
+            return (text if text.strip() else None), usage
         if transport == "gemini":
             data = json.loads(stdout)
             tokens = [m["tokens"] for m in data["stats"]["models"].values()]
