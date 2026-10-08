@@ -689,6 +689,8 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
     slots: dict[str, dict[str, Any]] = {}
     reserves: dict[str, dict[str, Any]] = {}
     results: dict[str, dict[str, Any]] = {}
+    sessions: dict[str, dict[str, Any]] = {}
+    executions: dict[str, dict[str, Any]] = {}
     reserve_indices: dict[str, int] = {}
     final_attempt_slots: dict[str, str] = {}
     decisions = 0
@@ -749,6 +751,20 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
         elif kind == "session":
             if not _is_nonnegative_int(entry.get("seconds")) or entry["seconds"] < 1:
                 raise ContractError("c2_ledger_shape", "session duration is not bounded")
+            execution_id = entry.get("execution_id")
+            if not isinstance(execution_id, str) or not execution_id or execution_id in sessions:
+                raise ContractError("c2_session_completeness", "session is not tied to one unique execution")
+            sessions[execution_id] = entry
+        elif kind == "execution":
+            execution_id = entry.get("execution_id")
+            if not isinstance(execution_id, str) or not execution_id or execution_id in executions:
+                raise ContractError("c2_session_completeness", "execution record is not uniquely identified")
+            if entry.get("status") not in ("completed", "stopped"):
+                raise ContractError("c2_session_completeness", f"execution {execution_id} has no bounded status")
+            if not all(_is_nonnegative_int(entry.get(field)) and entry[field] >= 1
+                       for field in ("start_seq", "end_seq", "session_seq")):
+                raise ContractError("c2_session_completeness", f"execution {execution_id} has malformed bounds")
+            executions[execution_id] = entry
         elif kind == "stop":
             stop_count += 1
             if stop_count > 1:
@@ -756,6 +772,37 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
             stop_codes.append(entry.get("code"))
         else:
             raise ContractError("c2_ledger_shape", f"unexpected ledger entry {kind}")
+
+    # A completed local executor invocation emits one session and one following
+    # execution marker.  The marker binds the session to the finite ledger
+    # range that it charged; it is local completeness bookkeeping, not a
+    # trusted external attestation.  A prepared child has neither pair yet,
+    # while a crash may leave one current open reservation without a pair.
+    execution_spans: list[tuple[int, int, dict[str, Any], dict[str, Any]]] = []
+    missing_session_ids = set(executions) - set(sessions)
+    missing_execution_ids = set(sessions) - set(executions)
+    if missing_session_ids or missing_execution_ids:
+        raise ContractError("c2_session_completeness", "a session/execution pair is incomplete")
+    for execution_id, execution in executions.items():
+        session = sessions.get(execution_id)
+        session_seq = session.get("seq") if session is not None else execution["session_seq"]
+        if (execution.get("session_seq") != session_seq
+                or execution.get("end_seq") != session_seq
+                or execution.get("seq") != session_seq + 1
+                or execution.get("start_seq") > session_seq):
+            raise ContractError("c2_session_completeness", f"execution {execution_id} does not bound its session")
+        if execution["start_seq"] <= prefix_len:
+            raise ContractError("c2_session_completeness", f"execution {execution_id} reaches the prepared prefix")
+        execution_spans.append((execution["start_seq"], session_seq, execution, session))
+    previous_marker = prefix_len
+    for start, end, execution, _session in sorted(execution_spans, key=lambda item: item[2]["seq"]):
+        if start <= previous_marker:
+            raise ContractError("c2_session_completeness", "execution ranges overlap or are out of order")
+        previous_marker = execution["seq"]
+
+    def covered_by_execution(entry: dict[str, Any]) -> bool:
+        seq = entry.get("seq")
+        return isinstance(seq, int) and any(start <= seq <= end for start, end, _execution, _session in execution_spans)
 
     by_key: dict[str, list[dict[str, Any]]] = {}
     retry_children: dict[str, list[str]] = {}
@@ -849,6 +896,20 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
             raise ContractError("c2_ledger_shape", f"valid slot {key} requires a successful ok result")
         final_attempt_slots[final] = key
 
+    # Completed local records must belong to one finite execution span.  The
+    # only intentionally unpaired shape is a single current open reservation:
+    # the next run converts it to an interrupted result and closes it with its
+    # own stop/session/execution records.
+    for entry in lines[prefix_len:]:
+        kind = entry.get("type")
+        if kind in ("decision", "execution"):
+            continue
+        if covered_by_execution(entry):
+            continue
+        if kind == "reserve" and entry.get("attempt") in open_attempts:
+            continue
+        raise ContractError("c2_session_completeness", f"local {kind} record is outside a complete execution")
+
     # A completed local result must either be the unique terminal result of one
     # local slot, or be the failed predecessor of the one bounded retry that
     # owns that slot.  Interrupted results are only admissible when the
@@ -866,6 +927,16 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
         if result["outcome"] == "transport_failure" and len(retry_children.get(attempt, [])) == 1:
             continue
         raise ContractError("c2_ledger_shape", f"result {attempt} has no unique terminal slot final")
+
+    for start, end, execution, _session in execution_spans:
+        span = [entry for entry in lines[prefix_len:]
+                if isinstance(entry.get("seq"), int) and start <= entry["seq"] <= end]
+        has_stop = any(entry.get("type") == "stop" for entry in span)
+        if (execution["status"] == "stopped") != has_stop:
+            raise ContractError("c2_session_completeness", f"execution {execution['execution_id']} stop status is unbound")
+        if any(entry.get("type") == "result" and entry.get("outcome") == "interrupted" for entry in span) \
+                and execution["status"] != "stopped":
+            raise ContractError("c2_session_completeness", f"execution {execution['execution_id']} interrupted without stop")
 
 
 def _validate_c2_cumulative_pools(lines: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1674,8 +1745,15 @@ class Run:
         os.write(fd, f"{os.getpid()} {now()}\n".encode())
         os.close(fd)
         started = time.monotonic()
+        state_at_start = tally(self.ledger.lines)
+        open_reservation_seqs = [entry["seq"] for entry in self.ledger.lines
+                                 if entry.get("type") == "reserve"
+                                 and entry.get("attempt") in state_at_start["open"]]
+        execution_start_seq = min(open_reservation_seqs or [len(self.ledger.lines) + 1])
+        execution_id = f"execution-{execution_start_seq}"
+        completed = False
         try:
-            state = tally(self.ledger.lines)
+            state = state_at_start
             if state["open"]:
                 for attempt in state["open"]:
                     self.ledger.append({"type": "result", "attempt": attempt, "outcome": "interrupted",
@@ -1694,8 +1772,14 @@ class Run:
                     self.stop("operator_hours", "2h operator stop")
                 self.run_slot(cell, role, slot)
                 dispatched += 1
+            completed = True
         finally:
-            self.ledger.append({"type": "session", "seconds": int(time.monotonic() - started) + 1, "at": now()})
+            session = self.ledger.append({"type": "session", "execution_id": execution_id,
+                                          "seconds": int(time.monotonic() - started) + 1, "at": now()})
+            self.ledger.append({"type": "execution", "execution_id": execution_id,
+                                "status": "completed" if completed else "stopped",
+                                "start_seq": execution_start_seq, "end_seq": session["seq"],
+                                "session_seq": session["seq"], "at": now()})
             lock.unlink()
         return report(self.ledger.lines)
 

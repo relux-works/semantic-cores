@@ -87,6 +87,7 @@ def _append_c2_tail(c: C2Continuation, chains: dict[str, int], usage_by_key: dic
 
     manifest = json.loads((c.child / "manifest.json").read_text())
     lines = c.child_ledger()[:3]
+    execution_start_seq = len(lines) + 1
     failed = manifest["c2_continuation"]["transport_failed_slots"]
     usage_by_key = usage_by_key or {}
     for key, count in chains.items():
@@ -114,9 +115,24 @@ def _append_c2_tail(c: C2Continuation, chains: dict[str, int], usage_by_key: dic
         lines.append({"type": "slot", "slot_key": key, "status": "valid", "code": "synthetic-budget-boundary",
                       "final": first if count == 1 else first + ".retry",
                       "label_claim": t1.LABEL_CLAIM if role in t1.VALIDATED else None})
-    if session_seconds is not None:
-        lines.append({"type": "session", "seconds": session_seconds})
+    execution_id = f"synthetic-execution-{execution_start_seq}"
+    session_seq = len(lines) + 1
+    lines.append({"type": "session", "execution_id": execution_id,
+                  "seconds": session_seconds if session_seconds is not None else 1})
+    lines.append({"type": "execution", "execution_id": execution_id, "status": "completed",
+                  "start_seq": execution_start_seq, "end_seq": session_seq, "session_seq": session_seq})
     c.replace_child_ledger(lines[1:])
+
+
+def _append_synthetic_execution(lines: list[dict], seconds: int = 1, status: str = "completed") -> None:
+    """Bind a hand-built local tail to the same finite execution/session shape as production."""
+
+    execution_start_seq = next((index + 1 for index, entry in enumerate(lines) if "seq" not in entry), len(lines) + 1)
+    execution_id = f"synthetic-execution-{execution_start_seq}"
+    session_seq = len(lines) + 1
+    lines.append({"type": "session", "execution_id": execution_id, "seconds": seconds})
+    lines.append({"type": "execution", "execution_id": execution_id, "status": status,
+                  "start_seq": execution_start_seq, "end_seq": session_seq, "session_seq": session_seq})
 
 
 def _rewrite_ledger(root: Path, mutate) -> str:
@@ -729,6 +745,7 @@ class C2ContinuationTest(unittest.TestCase):
             {"type": "result", "attempt": attempt, "outcome": "ok", "usage": usage,
              "native_visible_calls": 1, "hidden_retries": "unknown"},
         ))
+        _append_synthetic_execution(lines)
         c.replace_child_ledger(lines[1:])
         before = len(c.original.calls())
         out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
@@ -738,6 +755,41 @@ class C2ContinuationTest(unittest.TestCase):
         self.assertEqual(out.stdout, "")
         self.assertEqual(len(c.original.calls()), before)
         self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    def test_c2_public_entry_rejects_deleted_completed_session_before_report_or_provider(self) -> None:
+        """Deleting a completed session cannot turn the old 1601-second total into a valid 602-second resume."""
+
+        c = C2Continuation(self.tmp / "missing-session")
+        self.assertEqual(c.prepare().returncode, 0)
+        _append_c2_tail(c, {"en-01/labeller_L1/v": 1}, session_seconds=999)
+
+        first = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(json.loads(first.stdout)["operator_seconds"], 1601)
+
+        # This is the previously accepted old fixture mutation: preserve the
+        # completed execution markers but delete every session charge. Rebase
+        # their local range fields to keep the rewritten bytes structurally
+        # finite; the pair gate must still refuse the missing evidence.
+        c.replace_child_ledger([{key: value for key, value in entry.items() if key not in ("seq", "prev_sha256")}
+                                for entry in c.child_ledger()[1:] if entry["type"] != "session"])
+        rebased = c.child_ledger()
+        previous_marker = 3
+        for entry in rebased:
+            if entry["type"] == "execution":
+                entry["start_seq"] = previous_marker + 1
+                entry["end_seq"] = entry["session_seq"] = entry["seq"] - 1
+                previous_marker = entry["seq"]
+        c.replace_child_ledger([{key: value for key, value in entry.items() if key not in ("seq", "prev_sha256")}
+                                for entry in rebased[1:]])
+        before = len(c.original.calls())
+        second = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(second.returncode, 0, f"old-fixture understatement report={second.stdout}")
+        self.assertIn("c2_session_completeness", second.stderr)
+        self.assertIn("pair is incomplete", second.stderr)
+        self.assertEqual(second.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual(sum(entry["type"] == "decision" for entry in c.child_ledger()), 1)
 
     def test_c2_run_rejects_interrupted_result_without_fail_closed_stop(self) -> None:
         """An interrupted result cannot become a reportable absence without the executor's stop disposition."""
@@ -757,6 +809,7 @@ class C2ContinuationTest(unittest.TestCase):
              "usage": {"known": False, "input_tokens": None, "output_tokens": None},
              "native_visible_calls": 0, "hidden_retries": "unknown"},
         ))
+        _append_synthetic_execution(lines)
         c.replace_child_ledger(lines[1:])
         before = len(c.original.calls())
         out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
@@ -832,6 +885,7 @@ class C2ContinuationTest(unittest.TestCase):
             {"type": "slot", "slot_key": key, "status": "valid", "code": "forged-valid", "final": attempt,
              "label_claim": t1.LABEL_CLAIM},
         ))
+        _append_synthetic_execution(lines)
         c.replace_child_ledger(lines[1:])
         before = len(c.original.calls())
         out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
@@ -873,6 +927,7 @@ class C2ContinuationTest(unittest.TestCase):
             {"type": "slot", "slot_key": forged_key, "status": "valid", "code": "forged-alias",
              "final": attempt, "label_claim": t1.LABEL_CLAIM},
         ))
+        _append_synthetic_execution(lines)
         c.replace_child_ledger(lines[1:])
         before = len(c.original.calls())
         out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
@@ -916,6 +971,7 @@ class C2ContinuationTest(unittest.TestCase):
             {"type": "slot", "slot_key": key_b, "status": "valid", "code": "forged-alias",
              "final": attempt, "label_claim": t1.LABEL_CLAIM},
         ))
+        _append_synthetic_execution(lines)
         c.replace_child_ledger(lines[1:])
         before = len(c.original.calls())
         out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
@@ -955,6 +1011,7 @@ class C2ContinuationTest(unittest.TestCase):
             {"type": "slot", "slot_key": key, "status": "valid", "code": "forged-underreserve",
              "final": attempt, "label_claim": t1.LABEL_CLAIM},
         ))
+        _append_synthetic_execution(lines)
         c.replace_child_ledger(lines[1:])
         before = len(c.original.calls())
         out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
@@ -993,6 +1050,7 @@ class C2ContinuationTest(unittest.TestCase):
             {"type": "slot", "slot_key": key, "status": "valid", "code": "forged-unknown-usage",
              "final": attempt, "label_claim": t1.LABEL_CLAIM},
         ))
+        _append_synthetic_execution(lines)
         c.replace_child_ledger(lines[1:])
         before = len(c.original.calls())
         out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
