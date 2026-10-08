@@ -10,19 +10,113 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.test_pilot_t1 import FROZEN, Harness
 from tools import pilot_t1 as t1
 
 SYNTHETIC = "SYNTHETIC-TEST-FIXTURE; NOT AN OWNER DECISION; INELIGIBLE AS AUTHORITY\n"
+C2_SYNTHETIC = "SYNTHETIC-C2-TEST-FIXTURE; NOT AN OWNER DECISION; INELIGIBLE AS AUTHORITY\n"
+
+# This roster is derived from the frozen normative selection, not from
+# pilot_t1.ROUTES.  The L1/L2 aliases are the declared route names in the C2
+# amendment and the manifest envelope respectively.  Keeping the expected set
+# independent means a missing implementation route cannot make its own
+# completeness test disappear.
+_NORMATIVE_ROLE_ALIASES = {"L1": "labeller_L1", "L2": "labeller_L2"}
+_NORMATIVE_SELECTION = json.loads(t1.SELECTION_JSON.read_text("utf-8"))
+NORMATIVE_ROUTE_ROLES = tuple(
+    _NORMATIVE_ROLE_ALIASES.get(entry["role"], entry["role"])
+    for entry in _NORMATIVE_SELECTION["roles"]
+)
+NORMATIVE_NON_L1_ROLES = tuple(role for role in NORMATIVE_ROUTE_ROLES if role != "labeller_L1")
 
 
 def tree(root: Path) -> dict[str, str]:
     return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def _write_c2_native(root: Path, attempt: str, route: dict, code: int = 0,
+                     input_tokens: int = 1, output_tokens: int = 1) -> dict:
+    """Persist synthetic native evidence that the production parser can revalidate."""
+
+    out = root / "native" / attempt
+    out.mkdir(parents=True)
+    (out / "prompt.txt").write_bytes(b"")
+    transport = route["transport"]
+    if transport == "claude":
+        stdout = json.dumps({"is_error": False, "result": "{}", "usage": {
+            "input_tokens": input_tokens, "output_tokens": output_tokens,
+        }}).encode()
+        usage = {"known": True, "input_tokens": input_tokens, "output_tokens": output_tokens,
+                 "list_price_usd_telemetry": None}
+    elif transport == "codex":
+        stdout = (b'{"type":"turn.completed","usage":{"input_tokens":' + str(input_tokens).encode()
+                  + b',"output_tokens":' + str(output_tokens).encode()
+                  + b',"reasoning_output_tokens":0}}\n')
+        (out / "last_message.txt").write_text("{}")
+        usage = {"known": True, "input_tokens": input_tokens, "output_tokens": output_tokens}
+    elif transport == "rwh":
+        (out / "rwh").mkdir()
+        (out / "rwh" / "report.json").write_text(json.dumps({
+            "status": "completed", "final_message": "{}",
+            "tokens": {"inputTokens": input_tokens, "outputTokens": output_tokens},
+        }))
+        stdout = b""
+        usage = {"known": False, "lower_bound": True, "input_tokens": input_tokens,
+                 "output_tokens": output_tokens, "hidden_retries": "unknown", "max_model_steps": t1.MUSE_STEPS}
+    else:
+        stdout = json.dumps({"response": "{}", "stats": {"models": {
+            "m": {"tokens": {"prompt": input_tokens, "candidates": output_tokens, "thoughts": 0}}
+        }}}).encode()
+        usage = {"known": True, "input_tokens": input_tokens, "output_tokens": output_tokens}
+    (out / "stdout.txt").write_bytes(stdout)
+    (out / "stderr.txt").write_bytes(b"")
+    (out / "exit_code.txt").write_text(f"{code}\n0.0s\n")
+    return usage
+
+
+def _append_c2_tail(c: C2Continuation, chains: dict[str, int], usage_by_key: dict[str, dict] | None = None,
+                    session_seconds: int | None = None) -> None:
+    """Replace only the synthetic local tail; parent/import prefix remains canonical."""
+
+    manifest = json.loads((c.child / "manifest.json").read_text())
+    lines = c.child_ledger()[:3]
+    failed = manifest["c2_continuation"]["transport_failed_slots"]
+    usage_by_key = usage_by_key or {}
+    for key, count in chains.items():
+        _cell, role, _slot = key.split("/")
+        route = manifest["routes"][role]
+        base = key.replace("/", ".")
+        if key in failed:
+            first, first_retry = base + ".c2", failed[key]
+        else:
+            first, first_retry = base, None
+        for index in range(count):
+            attempt = first if index == 0 else first + ".retry"
+            retry_of = first_retry if index == 0 else first
+            code = 1 if count == 2 and index == 0 else 0
+            usage = _write_c2_native(root=c.child, attempt=attempt, route=route, code=code,
+                                     **usage_by_key.get(key, {"input_tokens": 1, "output_tokens": 1}))
+            lines.extend((
+                {"type": "reserve", "attempt": attempt, "slot_key": key, "retry_of": retry_of,
+                 "route": route, "reserved": manifest["slot_reservations"][key], "prepared_input_estimate": 0,
+                 "prompt_sha256": hashlib.sha256(b"").hexdigest()},
+                {"type": "result", "attempt": attempt,
+                 "outcome": "transport_failure" if code else "ok", "usage": usage,
+                 "native_visible_calls": 1, "hidden_retries": "unknown"},
+            ))
+        lines.append({"type": "slot", "slot_key": key, "status": "valid", "code": "synthetic-budget-boundary",
+                      "final": first if count == 1 else first + ".retry",
+                      "label_claim": t1.LABEL_CLAIM if role in t1.VALIDATED else None})
+    if session_seconds is not None:
+        lines.append({"type": "session", "seconds": session_seconds})
+    c.replace_child_ledger(lines[1:])
 
 
 class Continuation:
@@ -64,6 +158,140 @@ class Continuation:
 
     def child_calls(self) -> list[dict]:
         return [c for c in self.parent.calls() if ".c1" in c["attempt"] or c["cwd"].startswith(str(self.child))]
+
+
+class C2Continuation:
+    """A stopped synthetic C1 plus an additive C2 preregistration and child."""
+
+    def __init__(self, tmp: Path, child_mode: str = "", parent_mode: str = "gemini-config-fail") -> None:
+        self.c1 = Continuation(tmp / "c1", child_mode="gemini-config-fail", parent_mode=parent_mode)
+        self.assert_c1 = self.c1.prepare()
+        assert self.assert_c1.returncode == 0, self.assert_c1.stderr
+        c1_run = self.c1.run_child("--continuation-decision", self.c1.decide())
+        assert "unknown_usage" in c1_run.stderr, c1_run.stderr
+        self.original = self.c1.parent
+        self.c1_root = self.c1.child
+        self.original_sha = self.c1.parent_sha
+        self.original_ledger_sha = self.c1.ledger_sha
+        self.c1_sha = self.c1.child_sha()
+        self.c1_ledger_sha = hashlib.sha256((self.c1_root / "ledger.jsonl").read_bytes()).hexdigest()
+        # Keep the synthetic child beside the Harness root so the fixture's
+        # call log remains the production transport's single observation log.
+        self.child = self.original.tmp / "c2-root"
+        self.env = dict(self.original.env, FAKE_ROOT=str(self.child), FAKE_MODE=child_mode)
+        self.decision = tmp / "c2-decision.md"
+
+    def prepare(self, **overrides: object):
+        args = {
+            "--root": self.child, "--c1-root": self.c1_root, "--c1-manifest-sha256": self.c1_sha,
+            "--c1-ledger-sha256": self.c1_ledger_sha, "--original-root": self.original.root,
+            "--original-manifest-sha256": self.original_sha, "--original-ledger-sha256": self.original_ledger_sha,
+            "--frozen": FROZEN,
+        }
+        args.update(overrides)
+        command = ["prepare-c2"]
+        for key, value in args.items():
+            command.extend((key, value))
+        return self.original.cli(*command)
+
+    def child_sha(self) -> str:
+        return hashlib.sha256((self.child / "manifest.json").read_bytes()).hexdigest()
+
+    def decide(self, text: str | None = None) -> Path:
+        self.decision.write_text(text if text is not None else
+                                 f"{C2_SYNTHETIC}{t1.C2_DECISION_MARKER} {self.child_sha()}\n", "utf-8")
+        return self.decision
+
+    def run_child(self, *extra: object):
+        saved, self.original.env = self.original.env, self.env
+        try:
+            return self.original.cli("run", "--root", self.child, "--frozen", FROZEN, "--owner-provenance",
+                                     self.original.provenance, "--manifest-sha256", self.child_sha(), *extra)
+        finally:
+            self.original.env = saved
+
+    def child_ledger(self) -> list[dict]:
+        return [json.loads(line) for line in (self.child / "ledger.jsonl").read_text().splitlines()]
+
+    def replace_child_ledger(self, entries: list[dict]) -> None:
+        """Rewrite only the synthetic child ledger, preserving the production manifest binding."""
+
+        manifest_sha = self.child_sha()
+        (self.child / "ledger.jsonl").unlink()
+        ledger = t1.Ledger(self.child, manifest_sha, create=True)
+        for entry in entries:
+            ledger.append(entry)
+
+    def rebind_manifest(self, mutate) -> str:
+        manifest = json.loads((self.child / "manifest.json").read_text())
+        mutate(manifest)
+        body = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True).encode() + b"\n"
+        (self.child / "manifest.json").write_bytes(body)
+        entries = self.child_ledger()[1:]
+        (self.child / "ledger.jsonl").unlink()
+        ledger = t1.Ledger(self.child, hashlib.sha256(body).hexdigest(), create=True)
+        for entry in entries:
+            ledger.append({k: v for k, v in entry.items() if k not in ("seq", "prev_sha256")})
+        return hashlib.sha256(body).hexdigest()
+
+    def rebind_c1_manifest(self, mutate, mutate_entry=None) -> tuple[str, str]:
+        manifest = json.loads((self.c1_root / "manifest.json").read_text())
+        mutate(manifest)
+        body = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True).encode() + b"\n"
+        (self.c1_root / "manifest.json").write_bytes(body)
+        entries = self.c1.child_ledger()[1:]
+        (self.c1_root / "ledger.jsonl").unlink()
+        manifest_sha = hashlib.sha256(body).hexdigest()
+        ledger = t1.Ledger(self.c1_root, manifest_sha, create=True)
+        for entry in entries:
+            body_entry = {k: v for k, v in entry.items() if k not in ("seq", "prev_sha256")}
+            if mutate_entry is not None:
+                mutate_entry(body_entry)
+            ledger.append(body_entry)
+        ledger_sha = hashlib.sha256((self.c1_root / "ledger.jsonl").read_bytes()).hexdigest()
+        return manifest_sha, ledger_sha
+
+    def rebind_original_manifest(self, mutate) -> tuple[str, str]:
+        manifest = json.loads((self.original.root / "manifest.json").read_text())
+        mutate(manifest)
+        body = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True).encode() + b"\n"
+        (self.original.root / "manifest.json").write_bytes(body)
+        entries = self.original.ledger()[1:]
+        (self.original.root / "ledger.jsonl").unlink()
+        manifest_sha = hashlib.sha256(body).hexdigest()
+        ledger = t1.Ledger(self.original.root, manifest_sha, create=True)
+        for entry in entries:
+            ledger.append({k: v for k, v in entry.items() if k not in ("seq", "prev_sha256")})
+        ledger_sha = hashlib.sha256((self.original.root / "ledger.jsonl").read_bytes()).hexdigest()
+        return manifest_sha, ledger_sha
+
+    def rebind_valid_historical_binary_mutation(self, role: str, forged: str) -> tuple[str, str, str, str]:
+        """Mutate both pinned parents while preserving their otherwise valid lineage evidence."""
+
+        original_sha, original_ledger_sha = self.rebind_original_manifest(
+            lambda manifest: manifest["routes"][role].update({"binary": forged}))
+
+        def update_c1_manifest(manifest: dict) -> None:
+            manifest["routes"][role].update({"binary": forged})
+            manifest["continuation"].update(parent_manifest_sha256=original_sha,
+                                              parent_ledger_sha256=original_ledger_sha)
+
+        def update_c1_entry(entry: dict) -> None:
+            if entry.get("type") == "import":
+                entry.update(parent_manifest_sha256=original_sha, parent_ledger_sha256=original_ledger_sha)
+            if entry.get("type") == "reserve" and entry.get("slot_key", "").split("/")[1:2] == [role]:
+                entry["route"] = {**entry["route"], "binary": forged}
+
+        c1_sha, _ = self.rebind_c1_manifest(update_c1_manifest, update_c1_entry)
+        decision = f"{SYNTHETIC}{t1.DECISION_MARKER} {c1_sha}\n"
+        self.c1.decision.write_text(decision, "utf-8")
+        decision_sha = hashlib.sha256(decision.encode()).hexdigest()
+        _, c1_ledger_sha = self.rebind_c1_manifest(
+            lambda _manifest: None,
+            lambda entry: entry.update(sha256=decision_sha)
+            if entry.get("type") == "decision" else None,
+        )
+        return original_sha, original_ledger_sha, c1_sha, c1_ledger_sha
 
 
 class ContinuationTest(unittest.TestCase):
@@ -246,6 +474,731 @@ class ContinuationTest(unittest.TestCase):
         t1.Ledger(c.parent.root, c.parent_sha).append({"type": "session", "seconds": 1})
         self.assertIn("parent_changed_since_prepare", c.run_child("--continuation-decision", c.decide()).stderr)
         self.assertEqual(c.parent.calls()[-1]["attempt"], "en-01.labeller_L1.v")  # nothing new dispatched
+
+
+class C2ContinuationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    # Claim: the real prepare-c2 entry point revalidates both roots, carries the stopped C1 total exactly once,
+    # preserves the old roots, imports the exact author bytes, and changes only the L1 route in a new manifest.
+    def test_prepare_accepts_exact_historical_binaries_and_only_amends_l1(self) -> None:
+        c = C2Continuation(self.tmp)
+        before_original = tree(c.original.root)
+        before_c1 = tree(c.c1_root)
+        calls = len(c.original.calls())
+        out = c.prepare()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        result = json.loads(out.stdout)
+        carried = t1.tally(c.c1.child_ledger())
+        expected_carried = {field: carried[field] for field in
+                            ("attempts", "input_tokens", "output_tokens", "operator_seconds",
+                             "native_visible_calls", "muse_requests")}
+        self.assertEqual(result["carried"], expected_carried)
+        self.assertEqual(result["remaining_slots"], 72)
+        self.assertEqual(result["remaining_planned_reservation"], {"input_tokens": 453000, "output_tokens": 186000})
+        self.assertEqual(result["headroom_after_carry"],
+                         {"attempts": t1.C2_POOLS["attempts"] - carried["attempts"],
+                          "input_tokens": t1.C2_POOLS["input_tokens"] - carried["input_tokens"],
+                          "output_tokens": t1.C2_POOLS["output_tokens"] - carried["output_tokens"],
+                          "operator_seconds": t1.C2_POOLS["operator_seconds"] - carried["operator_seconds"]})
+        self.assertEqual(result["live_calls_made"], 0)
+        self.assertEqual(len(c.original.calls()), calls)
+        self.assertEqual(tree(c.original.root), before_original)
+        self.assertEqual(tree(c.c1_root), before_c1)
+        self.assertEqual((c.child / "artifacts" / "unit-en-01.json").read_bytes(),
+                         (c.original.root / "artifacts" / "unit-en-01.json").read_bytes())
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        self.assertEqual(manifest["schema"], "pilot-t1-manifest/1+c2-l1-amendment")
+        self.assertEqual(manifest["routes"]["labeller_L1"]["model_id"], "gpt-6-luna")
+        self.assertEqual(manifest["routes"]["labeller_L1"]["effort"], "medium")
+        self.assertEqual(manifest["routes"]["labeller_L1"]["transport"], "codex")
+        self.assertEqual(manifest["routes"]["labeller_L1"]["credential_ref"],
+                         "codex-chatgpt-login:~/.codex/auth.json")
+        original_routes = json.loads((c.original.root / "manifest.json").read_text())["routes"]
+        self.assertEqual(set(original_routes), set(NORMATIVE_ROUTE_ROLES))
+        self.assertEqual(set(NORMATIVE_NON_L1_ROLES), set(original_routes) - {"labeller_L1"})
+        for role in NORMATIVE_NON_L1_ROLES:
+            self.assertEqual(manifest["routes"][role], original_routes[role])
+            self.assertEqual(manifest["routes"][role]["binary"], original_routes[role]["binary"])
+        l1_changed = {"model_id", "effort", "transport", "credential_ref", "binary"}
+        for key, value in original_routes["labeller_L1"].items():
+            if key not in l1_changed:
+                self.assertEqual(manifest["routes"]["labeller_L1"][key], value)
+        self.assertEqual(manifest["routes"]["labeller_L1"]["binary"],
+                         manifest["routes"]["editor"]["binary"])
+        self.assertNotEqual(manifest["routes"]["labeller_L1"], original_routes["labeller_L1"])
+        state = t1.tally(c.child_ledger())
+        self.assertEqual((state["attempts"], state["input_tokens"], state["output_tokens"]),
+                         (carried["attempts"], carried["input_tokens"], carried["output_tokens"]))
+
+    def test_prepare_refuses_every_declared_historical_binary_mutation_before_child_or_provider(self) -> None:
+        """The public prepare-c2 entry rejects each finite binary target in both pinned parents."""
+
+        self.assertEqual(len(NORMATIVE_NON_L1_ROLES), 6)
+        self.assertEqual(set(NORMATIVE_ROUTE_ROLES), {
+            "author", "fact_inventory", "preservation_auditor", "oracle", "editor",
+            "labeller_L1", "labeller_L2",
+        })
+        for parent_name in ("original", "c1"):
+            for role in NORMATIVE_ROUTE_ROLES:
+                with self.subTest(parent=parent_name, role=role):
+                    c = C2Continuation(self.tmp / f"binary-{parent_name}-{role}")
+                    calls = len(c.original.calls())
+                    forged = f"/tmp/forged-{parent_name}-{role}-binary"
+                    if parent_name == "original":
+                        original_sha, original_ledger_sha, c1_sha, c1_ledger_sha = \
+                            c.rebind_valid_historical_binary_mutation(role, forged)
+                        out = c.prepare(**{
+                            "--root": self.tmp / f"binary-{parent_name}-{role}-child",
+                            "--original-manifest-sha256": original_sha,
+                            "--original-ledger-sha256": original_ledger_sha,
+                            "--c1-manifest-sha256": c1_sha,
+                            "--c1-ledger-sha256": c1_ledger_sha,
+                        })
+                        expected_code = "parent_route_incompatible"
+                    else:
+                        manifest_sha, ledger_sha = c.rebind_c1_manifest(
+                            lambda manifest, role=role, forged=forged:
+                            manifest["routes"][role].update({"binary": forged}))
+                        out = c.prepare(**{
+                            "--root": self.tmp / f"binary-{parent_name}-{role}-child",
+                            "--c1-manifest-sha256": manifest_sha,
+                            "--c1-ledger-sha256": ledger_sha,
+                        })
+                        expected_code = "c1_route_drift"
+                    self.assertNotEqual(out.returncode, 0, out.stdout)
+                    self.assertIn(expected_code, out.stderr)
+                    self.assertFalse((self.tmp / f"binary-{parent_name}-{role}-child").exists())
+                    self.assertEqual(len(c.original.calls()), calls)
+
+    def test_prepare_refuses_forged_author_binary_from_both_pinned_parents(self) -> None:
+        """Narrowing the historical binary gate to editor-only must admit neither parent forgery."""
+
+        c = C2Continuation(self.tmp / "binary-mutant-bound")
+        original_sha, original_ledger_sha, c1_sha, c1_ledger_sha = \
+            c.rebind_valid_historical_binary_mutation("author", "/tmp/forged-author-binary")
+        out = c.prepare(**{
+            "--root": self.tmp / "binary-mutant-bound-child",
+            "--original-manifest-sha256": original_sha,
+            "--original-ledger-sha256": original_ledger_sha,
+            "--c1-manifest-sha256": c1_sha,
+            "--c1-ledger-sha256": c1_ledger_sha,
+        })
+        self.assertNotEqual(out.returncode, 0, out.stdout)
+        self.assertIn("parent_route_incompatible", out.stderr)
+        self.assertFalse((self.tmp / "binary-mutant-bound-child").exists())
+
+    # Claim: C2 uses the production run entry point, reuses Codex editor argv/parsing for L1, gives the failed
+    # slot one .c2 attempt, and never dispatches the imported author.
+    def test_c2_run_substitutes_codex_l1_once(self) -> None:
+        c = C2Continuation(self.tmp)
+        self.assertEqual(c.prepare().returncode, 0)
+        prior_calls = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        new = c.original.calls()[prior_calls:]
+        self.assertEqual(len(new), 1)
+        self.assertEqual(new[0]["bin"], "codex")
+        self.assertEqual(new[0]["attempt"], "en-01.labeller_L1.v.c2")
+        self.assertEqual(new[0]["argv"][:4], ["exec", "-m", "gpt-6-luna", "-c"])
+        self.assertIn('--sandbox', new[0]["argv"])
+        self.assertNotIn(".author.", new[0]["attempt"])
+        slots = {e["slot_key"]: e for e in c.child_ledger() if e["type"] == "slot"}
+        self.assertTrue(slots["en-01/author/author"]["imported"])
+        self.assertEqual(slots["en-01/labeller_L1/v"]["status"], "valid")
+        reserve = [e for e in c.child_ledger() if e["type"] == "reserve"]
+        self.assertEqual(len(reserve), 1)
+        self.assertEqual(reserve[0]["retry_of"], "en-01.labeller_L1.v.c1")
+        self.assertEqual(reserve[0]["route"]["transport"], "codex")
+        self.assertEqual(json.loads(out.stdout)["attempts"], 4)
+
+    # Claim (CRrev2 regression, c2-child-plan-integrity-bypass): the production run entry rederives the
+    # complete child plan from pinned parents and refuses narrowed slots, reservations, or pools before the
+    # decision is recorded or a provider is dispatched.
+    def test_c2_run_rejects_child_plan_reservation_and_pool_drift_before_provider(self) -> None:
+        cases = (
+            ("plan", lambda manifest: manifest.update({
+                "slots": [["en-01", "labeller_L1", "v"]],
+                "slot_reservations": {"en-01/labeller_L1/v": manifest["slot_reservations"]["en-01/labeller_L1/v"]},
+                "planned_reservation": manifest["slot_reservations"]["en-01/labeller_L1/v"],
+            }), "c2_manifest_plan_drift"),
+            ("reservation", lambda manifest: (
+                manifest["slot_reservations"].update({"en-01/labeller_L1/v": {"input_tokens": 6499,
+                                                                                "output_tokens": 1}}),
+                manifest["planned_reservation"].update({"input_tokens": 455499, "output_tokens": 190001})),
+             "c2_manifest_reservation_drift"),
+            ("pool", lambda manifest: manifest.update({
+                "pools": {"attempts": 1, "input_tokens": 1, "output_tokens": 1, "operator_seconds": 1},
+            }), "c2_manifest_pool_drift"),
+        )
+        for name, mutate, code in cases:
+            with self.subTest(name=name):
+                c = C2Continuation(self.tmp / f"plan-{name}")
+                self.assertEqual(c.prepare().returncode, 0)
+                before = len(c.original.calls())
+                c.rebind_manifest(mutate)
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+                self.assertIn(code, out.stderr)
+                self.assertEqual(len(c.original.calls()), before)
+                self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    # Claim (CRrev2 regression, c2-child-ledger-shape-bypass): the production run entry requires the exact
+    # prepared import prefix and allows only local records tied to real reserve/result evidence; omitted
+    # imported author state and fabricated valid ghost slots never reach a provider or report.
+    def test_c2_run_rejects_imported_ledger_shape_drift_before_provider(self) -> None:
+        missing = C2Continuation(self.tmp / "ledger-missing")
+        self.assertEqual(missing.prepare().returncode, 0)
+        lines = missing.child_ledger()
+        (missing.child / "ledger.jsonl").unlink()
+        ledger = t1.Ledger(missing.child, missing.child_sha(), create=True)
+        ledger.append({key: value for key, value in lines[1].items() if key not in ("seq", "prev_sha256")})
+        before = len(missing.original.calls())
+        out = missing.run_child("--c2-decision", missing.decide(), "--max-dispatch", 1)
+        self.assertIn("c2_imported_slot_drift", out.stderr)
+        self.assertEqual(len(missing.original.calls()), before)
+
+        ghost = C2Continuation(self.tmp / "ledger-ghost")
+        self.assertEqual(ghost.prepare().returncode, 0)
+        manifest = json.loads((ghost.child / "manifest.json").read_text())
+        lines = ghost.child_ledger()
+        (ghost.child / "ledger.jsonl").unlink()
+        ledger = t1.Ledger(ghost.child, ghost.child_sha(), create=True)
+        for entry in lines[1:]:
+            ledger.append({key: value for key, value in entry.items() if key not in ("seq", "prev_sha256")})
+        imported = {entry["slot_key"] for entry in lines if entry["type"] == "slot"}
+        for cell, role, slot in manifest["slots"]:
+            key = f"{cell}/{role}/{slot}"
+            if key not in imported:
+                ledger.append({"type": "slot", "slot_key": key, "status": "valid", "code": "ghost",
+                               "final": "ghost", "imported": True,
+                               "label_claim": t1.LABEL_CLAIM if role in t1.VALIDATED else None})
+        before = len(ghost.original.calls())
+        out = ghost.run_child("--c2-decision", ghost.decide(), "--max-dispatch", 0)
+        self.assertIn("c2_ledger_shape", out.stderr)
+        self.assertEqual(len(ghost.original.calls()), before)
+
+    # Claim: a legitimate partial C2 tail resumes from imported plus observed state, never rerolls the
+    # author or the already-observed L1 slot, and keeps the same decision/manifest binding.
+    def test_c2_partial_resume_preserves_imported_and_observed_slots(self) -> None:
+        c = C2Continuation(self.tmp)
+        self.assertEqual(c.prepare().returncode, 0)
+        first = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        after_first = len(c.original.calls())
+        second = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        new = c.original.calls()[after_first:]
+        self.assertEqual(len(new), 1)
+        self.assertNotIn(".author.", new[0]["attempt"])
+        self.assertNotEqual(new[0]["attempt"], "en-01.labeller_L1.v.c2")
+        slots = {entry["slot_key"]: entry for entry in c.child_ledger() if entry["type"] == "slot"}
+        self.assertTrue(slots["en-01/author/author"]["imported"])
+        self.assertEqual(slots["en-01/labeller_L1/v"]["status"], "valid")
+        self.assertEqual(sum(entry["type"] == "decision" for entry in c.child_ledger()), 1)
+
+    def test_c2_run_rejects_valid_slot_backed_by_failed_result_before_provider(self) -> None:
+        """A transport failure is not a valid measurement, even with a native envelope."""
+
+        c = C2Continuation(self.tmp / "failed-valid")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        key = "en-01/fact_inventory/v"
+        attempt = key.replace("/", ".")
+        native = c.child / "native" / attempt
+        native.mkdir(parents=True)
+        prompt = b""
+        (native / "prompt.txt").write_bytes(prompt)
+        (native / "stdout.txt").write_text(json.dumps({
+            "usage": {"input_tokens": 1, "output_tokens": 1}, "result": "{}"
+        }))
+        (native / "stderr.txt").write_bytes(b"")
+        (native / "exit_code.txt").write_text("1\n0.0s\n")
+        route = manifest["routes"]["fact_inventory"]
+        usage = {"known": True, "input_tokens": 1, "output_tokens": 1,
+                 "list_price_usd_telemetry": None}
+        lines = c.child_ledger()[:3]
+        lines.extend((
+            {"type": "reserve", "attempt": attempt, "slot_key": key, "retry_of": None,
+             "route": route, "reserved": manifest["slot_reservations"][key], "prepared_input_estimate": 0,
+             "prompt_sha256": hashlib.sha256(prompt).hexdigest()},
+            {"type": "result", "attempt": attempt, "outcome": "transport_failure", "usage": usage,
+             "native_visible_calls": 1, "hidden_retries": "unknown"},
+            {"type": "slot", "slot_key": key, "status": "valid", "code": "forged-valid", "final": attempt,
+             "label_claim": t1.LABEL_CLAIM},
+        ))
+        c.replace_child_ledger(lines[1:])
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_ledger_shape", out.stderr)
+        self.assertIn("successful ok result", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([e for e in c.child_ledger() if e["type"] == "decision"], [])
+
+    def test_c2_run_rejects_final_result_reserved_for_other_slot_before_provider(self) -> None:
+        """A local slot must reference its own reservation, not another slot's result."""
+
+        c = C2Continuation(self.tmp / "wrong-slot")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        reserved_key = "en-01/fact_inventory/v"
+        forged_key = "en-01/fact_inventory/t"
+        attempt = reserved_key.replace("/", ".")
+        native = c.child / "native" / attempt
+        native.mkdir(parents=True)
+        prompt = b""
+        (native / "prompt.txt").write_bytes(prompt)
+        (native / "stdout.txt").write_text(json.dumps({
+            "usage": {"input_tokens": 1, "output_tokens": 1}, "result": "{}"
+        }))
+        (native / "stderr.txt").write_bytes(b"")
+        (native / "exit_code.txt").write_text("0\n0.0s\n")
+        route = manifest["routes"]["fact_inventory"]
+        usage = {"known": True, "input_tokens": 1, "output_tokens": 1,
+                 "list_price_usd_telemetry": None}
+        lines = c.child_ledger()[:3]
+        lines.extend((
+            {"type": "reserve", "attempt": attempt, "slot_key": reserved_key, "retry_of": None,
+             "route": route, "reserved": manifest["slot_reservations"][reserved_key], "prepared_input_estimate": 0,
+             "prompt_sha256": hashlib.sha256(prompt).hexdigest()},
+            {"type": "result", "attempt": attempt, "outcome": "ok", "usage": usage,
+             "native_visible_calls": 1, "hidden_retries": "unknown"},
+            {"type": "slot", "slot_key": forged_key, "status": "valid", "code": "forged-alias",
+             "final": attempt, "label_claim": t1.LABEL_CLAIM},
+        ))
+        c.replace_child_ledger(lines[1:])
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_ledger_shape", out.stderr)
+        self.assertIn("own unique terminal result", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([e for e in c.child_ledger() if e["type"] == "decision"], [])
+
+    def test_c2_run_rejects_cross_slot_result_alias_before_provider(self) -> None:
+        """Two valid slots cannot consume one successful native result."""
+
+        c = C2Continuation(self.tmp / "alias")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        key_a = "en-01/fact_inventory/v"
+        key_b = "en-01/fact_inventory/t"
+        attempt = key_a.replace("/", ".")
+        native = c.child / "native" / attempt
+        native.mkdir(parents=True)
+        prompt = b""
+        (native / "prompt.txt").write_bytes(prompt)
+        (native / "stdout.txt").write_text(json.dumps({
+            "usage": {"input_tokens": 1, "output_tokens": 1}, "result": "{}"
+        }))
+        (native / "stderr.txt").write_bytes(b"")
+        (native / "exit_code.txt").write_text("0\n0.0s\n")
+        route = manifest["routes"]["fact_inventory"]
+        usage = {"known": True, "input_tokens": 1, "output_tokens": 1,
+                 "list_price_usd_telemetry": None}
+        lines = c.child_ledger()[:3]
+        lines.extend((
+            {"type": "reserve", "attempt": attempt, "slot_key": key_a, "retry_of": None,
+             "route": route, "reserved": manifest["slot_reservations"][key_a], "prepared_input_estimate": 0,
+             "prompt_sha256": hashlib.sha256(prompt).hexdigest()},
+            {"type": "result", "attempt": attempt, "outcome": "ok", "usage": usage,
+             "native_visible_calls": 1, "hidden_retries": "unknown"},
+            {"type": "slot", "slot_key": key_a, "status": "valid", "code": "forged-alias",
+             "final": attempt, "label_claim": t1.LABEL_CLAIM},
+            {"type": "slot", "slot_key": key_b, "status": "valid", "code": "forged-alias",
+             "final": attempt, "label_claim": t1.LABEL_CLAIM},
+        ))
+        c.replace_child_ledger(lines[1:])
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_ledger_shape", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([e for e in c.child_ledger() if e["type"] == "decision"], [])
+
+    def test_c2_run_rejects_restored_prompt_over_reservation_before_provider(self) -> None:
+        """A restored reserve must bind its declared estimate to the actual prompt bytes and finite cap."""
+
+        c = C2Continuation(self.tmp / "underreserved-prompt")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        key = "en-01/fact_inventory/v"
+        attempt = key.replace("/", ".")
+        native = c.child / "native" / attempt
+        native.mkdir(parents=True)
+        prompt = b"x" * 30000  # estimate_tokens(prompt) == 10000, above the 3000-token reserve
+        (native / "prompt.txt").write_bytes(prompt)
+        (native / "stdout.txt").write_text(json.dumps({
+            "usage": {"input_tokens": 1, "output_tokens": 1}, "result": "{}"
+        }))
+        (native / "stderr.txt").write_bytes(b"")
+        (native / "exit_code.txt").write_text("0\n0.0s\n")
+        route = manifest["routes"]["fact_inventory"]
+        usage = {"known": True, "input_tokens": 1, "output_tokens": 1,
+                 "list_price_usd_telemetry": None}
+        lines = c.child_ledger()[:3]
+        lines.extend((
+            {"type": "reserve", "attempt": attempt, "slot_key": key, "retry_of": None,
+             "route": route, "reserved": manifest["slot_reservations"][key],
+             "prepared_input_estimate": 0, "prompt_sha256": hashlib.sha256(prompt).hexdigest()},
+            {"type": "result", "attempt": attempt, "outcome": "ok", "usage": usage,
+             "native_visible_calls": 1, "hidden_retries": "unknown"},
+            {"type": "slot", "slot_key": key, "status": "valid", "code": "forged-underreserve",
+             "final": attempt, "label_claim": t1.LABEL_CLAIM},
+        ))
+        c.replace_child_ledger(lines[1:])
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_prompt_reservation", out.stderr)
+        self.assertIn("measured 10000", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([e for e in c.child_ledger() if e["type"] == "decision"], [])
+
+    def test_c2_run_rejects_restored_unknown_codex_usage_before_provider(self) -> None:
+        """A non-Muse valid slot with unknown native usage remains a whole-reserve stop, never a measurement."""
+
+        c = C2Continuation(self.tmp / "unknown-codex-usage")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        key = "en-01/labeller_L1/t"
+        attempt = key.replace("/", ".")
+        native = c.child / "native" / attempt
+        native.mkdir(parents=True)
+        prompt = b""
+        (native / "prompt.txt").write_bytes(prompt)
+        (native / "stdout.txt").write_bytes(b"{}\n")
+        (native / "last_message.txt").write_text("{}")
+        (native / "stderr.txt").write_bytes(b"")
+        (native / "exit_code.txt").write_text("0\n0.0s\n")
+        route = manifest["routes"]["labeller_L1"]
+        usage = {"known": False, "input_tokens": None, "output_tokens": None}
+        lines = c.child_ledger()[:3]
+        lines.extend((
+            {"type": "reserve", "attempt": attempt, "slot_key": key, "retry_of": None,
+             "route": route, "reserved": manifest["slot_reservations"][key],
+             "prepared_input_estimate": 0, "prompt_sha256": hashlib.sha256(prompt).hexdigest()},
+            {"type": "result", "attempt": attempt, "outcome": "ok", "usage": usage,
+             "native_visible_calls": 1, "hidden_retries": "unknown"},
+            {"type": "slot", "slot_key": key, "status": "valid", "code": "forged-unknown-usage",
+             "final": attempt, "label_claim": t1.LABEL_CLAIM},
+        ))
+        c.replace_child_ledger(lines[1:])
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_unknown_usage", out.stderr)
+        self.assertIn("non-Muse", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([e for e in c.child_ledger() if e["type"] == "decision"], [])
+
+    def test_c2_accepts_approved_muse_lower_bound_restore(self) -> None:
+        """Muse may restore a lower-bound usage record without relabeling it as measured usage."""
+
+        c = C2Continuation(self.tmp / "muse-lower-bound")
+        self.assertEqual(c.prepare().returncode, 0)
+        key = "en-01/labeller_L2/v"
+        _append_c2_tail(c, {key: 1}, {key: {"input_tokens": 1, "output_tokens": 1}})
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout)["slots_valid"], 2)
+        self.assertEqual(sum(entry["type"] == "decision" for entry in c.child_ledger()), 1)
+
+    def test_c2_run_rejects_positive_over_cap_cancelled_by_negative_usage(self) -> None:
+        """A negative per-result charge cannot cancel a positive cumulative pool overflow."""
+
+        c = C2Continuation(self.tmp / "negative-cancellation")
+        self.assertEqual(c.prepare().returncode, 0)
+        carried = t1.tally(c.child_ledger())
+        positive = "en-01/labeller_L1/v"
+        negative = "en-01/fact_inventory/v"
+        _append_c2_tail(c, {positive: 1, negative: 1}, {
+            positive: {"input_tokens": 1,
+                       "output_tokens": t1.C2_POOLS["output_tokens"] - carried["output_tokens"] + 1},
+            negative: {"input_tokens": 1, "output_tokens": -1},
+        })
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_usage_charge_invalid", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    def test_c2_run_rejects_malformed_native_charge_shapes_before_tally(self) -> None:
+        """The production C2 entry rejects every malformed persisted measured counter."""
+
+        cases = (
+            ("negative", -1),
+            ("bool", True),
+            ("fraction", 1.5),
+            ("string", "1"),
+            ("none", None),
+            ("nan", float("nan")),
+            ("infinity", float("inf")),
+        )
+        for label, output_tokens in cases:
+            with self.subTest(label=label):
+                c = C2Continuation(self.tmp / f"malformed-usage-{label}")
+                self.assertEqual(c.prepare().returncode, 0)
+                key = "en-01/fact_inventory/v"
+                _append_c2_tail(c, {key: 1}, {key: {"input_tokens": 1, "output_tokens": output_tokens}})
+                before = len(c.original.calls())
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("c2_usage_charge_invalid", out.stderr)
+                self.assertEqual(out.stdout, "")
+                self.assertEqual(len(c.original.calls()), before)
+                self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    def test_c2_run_rejects_negative_raw_reasoning_before_aggregate(self) -> None:
+        """A negative raw Codex reasoning component cannot be hidden by a positive aggregate."""
+
+        c = C2Continuation(self.tmp / "negative-reasoning")
+        self.assertEqual(c.prepare().returncode, 0)
+        key = "en-01/labeller_L1/t"
+        _append_c2_tail(c, {key: 1}, {key: {"input_tokens": 1, "output_tokens": 1}})
+        attempt = key.replace("/", ".")
+        native = c.child / "native" / attempt / "stdout.txt"
+        native.write_bytes(native.read_bytes().replace(b'"reasoning_output_tokens":0',
+                                                        b'"reasoning_output_tokens":-1'))
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_ledger_shape", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    def test_c2_run_rejects_malformed_persisted_reservation_and_session_charges(self) -> None:
+        """Reservation and operator-time counters are validated before cumulative tallying."""
+
+        reservation_cases = (
+            ("negative", -1),
+            ("bool", True),
+            ("fraction", 1.5),
+            ("string", "1"),
+            ("none", None),
+        )
+        for label, input_tokens in reservation_cases:
+            with self.subTest(kind="reservation", label=label):
+                c = C2Continuation(self.tmp / f"malformed-reservation-{label}")
+                self.assertEqual(c.prepare().returncode, 0)
+                key = "en-01/fact_inventory/v"
+                _append_c2_tail(c, {key: 1})
+                lines = c.child_ledger()
+                next(entry for entry in lines if entry["type"] == "reserve")["reserved"]["input_tokens"] = input_tokens
+                c.replace_child_ledger([{k: v for k, v in entry.items() if k not in ("seq", "prev_sha256")}
+                                        for entry in lines[1:]])
+                before = len(c.original.calls())
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("c2_manifest_reservation_drift", out.stderr)
+                self.assertEqual(out.stdout, "")
+                self.assertEqual(len(c.original.calls()), before)
+
+        session_cases = (
+            ("negative", -1),
+            ("bool", True),
+            ("fraction", 1.5),
+            ("string", "1"),
+            ("nan", float("nan")),
+            ("infinity", float("inf")),
+        )
+        for label, seconds in session_cases:
+            with self.subTest(kind="session", label=label):
+                c = C2Continuation(self.tmp / f"malformed-session-{label}")
+                self.assertEqual(c.prepare().returncode, 0)
+                lines = c.child_ledger()
+                lines.append({"type": "session", "seconds": seconds})
+                c.replace_child_ledger([{k: v for k, v in entry.items() if k not in ("seq", "prev_sha256")}
+                                        for entry in lines[1:]])
+                before = len(c.original.calls())
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("c2_ledger_shape", out.stderr)
+                self.assertEqual(out.stdout, "")
+                self.assertEqual(len(c.original.calls()), before)
+
+    def test_c2_run_rejects_restored_attempt_pool_overflow_before_provider(self) -> None:
+        """The imported three attempts plus 98 local attempts cannot pass the C2 run entry."""
+
+        c = C2Continuation(self.tmp / "attempt-overflow")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        imported = {entry["slot_key"] for entry in c.child_ledger() if entry["type"] == "slot"}
+        keys = [f"{cell}/{role}/{slot}" for cell, role, slot in manifest["slots"]
+                if f"{cell}/{role}/{slot}" not in imported
+                and manifest["routes"][role]["transport"] != "rwh"]
+        self.assertGreaterEqual(len(keys), 49)
+        _append_c2_tail(c, {key: 2 for key in keys[:49]})
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_cumulative_pool_exhausted", out.stderr)
+        self.assertIn("attempts: 101 > 100", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    def test_c2_restored_cumulative_pool_boundaries(self) -> None:
+        """Each persisted cumulative pool admits its exact limit and refuses one unit over it."""
+
+        cases = ("attempts", "input_tokens", "output_tokens", "operator_seconds")
+        for field in cases:
+            for over in (False, True):
+                with self.subTest(field=field, over=over):
+                    c = C2Continuation(self.tmp / f"budget-{field}-{'over' if over else 'limit'}")
+                    self.assertEqual(c.prepare().returncode, 0)
+                    carried = t1.tally(c.child_ledger())
+                    if field == "attempts":
+                        manifest = json.loads((c.child / "manifest.json").read_text())
+                        imported = {entry["slot_key"] for entry in c.child_ledger() if entry["type"] == "slot"}
+                        keys = [f"{cell}/{role}/{slot}" for cell, role, slot in manifest["slots"]
+                                if f"{cell}/{role}/{slot}" not in imported
+                                and manifest["routes"][role]["transport"] != "rwh"]
+                        local_attempts = t1.C2_POOLS[field] - carried[field] + int(over)
+                        full_pairs, single = divmod(local_attempts, 2)
+                        chains = {key: 2 for key in keys[:full_pairs]}
+                        if single:
+                            chains[keys[full_pairs]] = 1
+                        _append_c2_tail(c, chains)
+                    elif field in ("input_tokens", "output_tokens"):
+                        key = "en-01/labeller_L1/v"
+                        usage = {"input_tokens": 1, "output_tokens": 1}
+                        usage[field] = t1.C2_POOLS[field] - carried[field] + int(over)
+                        _append_c2_tail(c, {key: 1}, {key: usage})
+                    else:
+                        seconds = t1.C2_POOLS[field] - carried[field] + int(over)
+                        _append_c2_tail(c, {}, session_seconds=seconds)
+
+                    decision = c.decide()
+                    before = len(c.original.calls())
+                    with mock.patch.dict(os.environ, c.original.env, clear=False):
+                        if over:
+                            with self.assertRaises(t1.ContractError) as caught:
+                                t1.Run(c.child, FROZEN, c.child_sha(), c.original.provenance, decision, "c2")
+                            self.assertEqual(caught.exception.code, "c2_cumulative_pool_exhausted")
+                            self.assertIn(f"{field}: {t1.C2_POOLS[field] + 1} > {t1.C2_POOLS[field]}",
+                                          str(caught.exception))
+                        else:
+                            t1.Run(c.child, FROZEN, c.child_sha(), c.original.provenance, decision, "c2")
+                            state = t1.tally(c.child_ledger())
+                            self.assertEqual(state[field], t1.C2_POOLS[field])
+                            self.assertEqual(sum(entry["type"] == "decision" for entry in c.child_ledger()), 1)
+                    self.assertEqual(len(c.original.calls()), before)
+                    if over:
+                        self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    # Claim: C2 requires a distinct decision marker; the original provenance and accepted C1 decision cannot
+    # release it, and all these refusals happen before the first C2 native process.
+    def test_c2_decision_required_and_distinct(self) -> None:
+        c = C2Continuation(self.tmp)
+        self.assertEqual(c.prepare().returncode, 0)
+        calls = len(c.original.calls())
+        self.assertIn("c2_decision_missing", c.run_child().stderr)
+        self.assertIn("c2_decision_unbound", c.run_child("--c2-decision", c.original.provenance).stderr)
+        self.assertIn("c2_decision_unbound", c.run_child("--c2-decision", c.c1.decision).stderr)
+        self.assertIn("c2_decision_required", c.run_child("--continuation-decision", c.decide()).stderr)
+        self.assertIn("c2_decision_unbound", c.run_child("--c2-decision", c.decide(
+            f"{C2_SYNTHETIC}{t1.C2_DECISION_MARKER} {'0' * 64}\n")).stderr)
+        self.assertIn("run_stopped", c.c1.run_child("--continuation-decision", c.c1.decision).stderr)
+        self.assertEqual(len(c.original.calls()), calls)
+        self.assertEqual([e for e in c.child_ledger() if e["type"] == "decision"], [])
+
+    # Claim: output/side-channel ambiguity, missing C1 stop, C3 chains, root reuse and planned-pool overflow
+    # fail closed at prepare-c2 without a provider dispatch.
+    def test_c2_refuses_ambiguous_output_chain_reuse_and_overflow(self) -> None:
+        c = C2Continuation(self.tmp / "output")
+        failed_stdout = c.c1_root / "native" / "en-01.labeller_L1.v.c1" / "stdout.txt"
+        failed_stdout.write_bytes(b'{"response":"partial"}')
+        out = c.prepare()
+        self.assertIn("c1_failed_slot_has_output", out.stderr)
+        failed_stdout.write_bytes(b"")
+        (failed_stdout.parent / "last_message.txt").write_text("side-channel")
+        self.assertIn("c1_failed_slot_has_output", c.prepare().stderr)
+        (failed_stdout.parent / "last_message.txt").unlink()
+        self.assertEqual(c.prepare().returncode, 0)
+        reused = c.prepare(**{"--root": c.c1_root})
+        self.assertIn("output_root_used", reused.stderr)
+        chained = c.prepare(**{"--root": self.tmp / "c3-root", "--c1-root": c.child,
+                               "--c1-manifest-sha256": c.child_sha()})
+        self.assertIn("c3_chain_unsupported", chained.stderr)
+        overflow = C2Continuation(self.tmp / "overflow")
+        carried = t1.tally(overflow.c1.child_ledger())
+        with mock.patch.dict("os.environ", overflow.original.env), \
+                mock.patch.object(t1, "C2_POOLS", {**t1.POOLS, "input_tokens": carried["input_tokens"] + 452999}), \
+                self.assertRaises(t1.ContractError) as caught:
+            t1.prepare_c2(overflow.child, overflow.c1_root, overflow.c1_sha, overflow.c1_ledger_sha,
+                          overflow.original.root, overflow.original_sha, overflow.original_ledger_sha, FROZEN)
+        self.assertEqual(caught.exception.code, "planned_reservation_over_pool")
+        self.assertEqual(overflow.original.calls()[-1]["attempt"], "en-01.labeller_L1.v.c1")
+
+    # Claim: the C2 run gate rejects a token-preserving manifest route mutation and amendment-digest mutation
+    # through the real run entry point, before a decision or native process can be recorded.
+    def test_c2_refuses_route_and_amendment_drift(self) -> None:
+        c = C2Continuation(self.tmp / "route")
+        self.assertEqual(c.prepare().returncode, 0)
+        c.rebind_manifest(lambda m: m["routes"]["editor"].update({"effort": "low"}))
+        self.assertIn("c2_route_drift", c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0).stderr)
+        self.assertEqual(c.original.calls()[-1]["attempt"], "en-01.labeller_L1.v.c1")
+        a = C2Continuation(self.tmp / "amendment")
+        self.assertEqual(a.prepare().returncode, 0)
+        a.rebind_manifest(lambda m: m["amendment"].update({"sha256": "0" * 64}))
+        self.assertIn("c2_amendment_mismatch", a.run_child("--c2-decision", a.decide(), "--max-dispatch", 0).stderr)
+
+    # Claim: a C1-shaped manifest carrying a second continuation marker is rejected as C3/general chaining,
+    # even when its visible schema and route fields still look like the accepted C1.
+    def test_c2_refuses_c3_marker(self) -> None:
+        c = C2Continuation(self.tmp / "c3")
+        new_c1_sha, new_c1_ledger_sha = c.rebind_c1_manifest(lambda m: m.update({"c2_continuation": {}}))
+        out = c.prepare(**{"--root": self.tmp / "c3-root", "--c1-manifest-sha256": new_c1_sha,
+                           "--c1-ledger-sha256": new_c1_ledger_sha})
+        self.assertIn("c3_chain_unsupported", out.stderr)
+
+    # Claim: the amendment hash gate refuses a tampered packet even when its searched-for prose remains.
+    def test_c2_refuses_tampered_amendment_packet(self) -> None:
+        original = t1.C2_AMENDMENT.read_bytes()
+        try:
+            t1.C2_AMENDMENT.write_bytes(original + b"\n# synthetic tamper; markers remain present\n")
+            c = C2Continuation(self.tmp / "packet")
+            out = c.prepare()
+            self.assertIn("c2_amendment_hash_mismatch", out.stderr)
+            self.assertFalse(c.child.exists())
+        finally:
+            t1.C2_AMENDMENT.write_bytes(original)
+
+    # Claim: C2 rechecks the C1 failed-attempt prompt envelope rather than trusting only the ledger marker.
+    def test_c2_refuses_tampered_c1_prompt(self) -> None:
+        c = C2Continuation(self.tmp / "prompt")
+        prompt = c.c1_root / "native" / "en-01.labeller_L1.v.c1" / "prompt.txt"
+        original = prompt.read_bytes()
+        prompt.write_bytes(original + b" ")
+        try:
+            self.assertIn("c1_evidence_tampered", c.prepare().stderr)
+        finally:
+            prompt.write_bytes(original)
+
+    # Claim: C2 imports the original author value bytes, not merely a parsed equivalent from C1.
+    def test_c2_refuses_changed_c1_import(self) -> None:
+        c = C2Continuation(self.tmp / "unit")
+        unit = c.c1_root / "artifacts" / "unit-en-01.json"
+        original = unit.read_bytes()
+        unit.write_bytes(original.replace(b"violating_text", b"violating_text ", 1))
+        try:
+            self.assertIn("c1_imported_unit_changed", c.prepare().stderr)
+        finally:
+            unit.write_bytes(original)
 
 
 if __name__ == "__main__":

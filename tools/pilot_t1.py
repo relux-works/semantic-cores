@@ -82,9 +82,15 @@ SPEC_DIR = cc.SPEC_DIR
 SELECTION_JSON = SPEC_DIR / "tranche-1-budget-selection.json"
 MUSE_JSON = SPEC_DIR / "muse-feasibility-amendment.json"
 SELECTION_SHA256 = "0a78e07592563ac56d56ad5b11fd43834d4cd6b60336c8b3ecbe89a6376bab87"
+C2_AMENDMENT = SPEC_DIR / "t1-c2-l1-amendment.md"
+C2_AMENDMENT_SHA256 = "7e25c93b861d4bf63c3310ad489a303d091bcb07761586b404060d03230bea08"
 OWNER_QUOTE = "ды херачь уже автономно и доделывай кор"
 LABEL_CLAIM = "model-agreement; not human-reference accuracy; pilot-ineligible for core qualification"
 POOLS = {"attempts": 100, "input_tokens": 500_000, "output_tokens": 200_000, "operator_seconds": 2 * 3600}
+# The additive C2 path starts from the same finite pools. Kept as a separate
+# binding so its offline overflow gate can be attacked without weakening the
+# historical-parent validator in tests.
+C2_POOLS = POOLS
 TIMEOUTS = {"claude": 300, "codex": 300, "gemini": 300, "rwh": 180}
 # Installed Gemini CLI 0.29.5 refuses `--approval-mode plan` (read-only) unless experimental.plan is on, and
 # it fails that check before any model access. The flag is enabled per invocation through a task-owned system
@@ -293,6 +299,8 @@ def freeze(root: Path, frozen: Path, provenance: Path) -> dict[str, Any]:
 # T1 parent session logged 33s; the operator estimate was ~10 minutes. Neither is exact human labor.
 CARRIED_OPERATOR_ESTIMATE_SECONDS = 600
 DECISION_MARKER = "CONTINUATION-DECISION"
+C2_DECISION_MARKER = "C2-CONTINUATION-DECISION"
+C2_L1_ROUTE = ("gpt-6-luna", "medium", "codex", "codex-chatgpt-login:~/.codex/auth.json")
 
 
 def _file_sha(path: Path, code: str) -> str:
@@ -407,6 +415,604 @@ def _confirmed_no_output(native: Path) -> bool:
     if stdout.strip():
         return False  # any bytes, even framing or partial JSON without usage, may carry a model response
     return not any((native / name).exists() for name in ("last_message.txt", "rwh"))
+
+
+def load_c2_amendment() -> dict[str, str]:
+    """Load the additive L1 preregistration without treating it as release authority."""
+
+    try:
+        data = C2_AMENDMENT.read_bytes()
+    except OSError:
+        raise ContractError("c2_amendment_missing", str(C2_AMENDMENT)) from None
+    digest = sha256_bytes(data)
+    if digest != C2_AMENDMENT_SHA256:
+        raise ContractError("c2_amendment_hash_mismatch", str(C2_AMENDMENT))
+    text = data.decode("utf-8", "strict")
+    required = (
+        "Status: **PROPOSED OFFLINE; NOT RELEASED.**",
+        "| `labeller_L1` | `gpt-6-luna` | `medium` | existing Codex CLI |",
+        "`C2-CONTINUATION-DECISION <C2 manifest sha256>`",
+        "No semantic qualification or accuracy conclusion may",
+    )
+    for marker in required:
+        if marker not in text:
+            raise ContractError("c2_amendment_invalid", marker)
+    return {"path": str(C2_AMENDMENT.resolve()), "sha256": digest}
+
+
+def _read_pinned_manifest(root: Path, digest: str, missing_code: str, mismatch_code: str
+                          ) -> tuple[bytes, dict[str, Any]]:
+    try:
+        body = (root / "manifest.json").read_bytes()
+    except OSError:
+        raise ContractError(missing_code, str(root / "manifest.json")) from None
+    if sha256_bytes(body) != digest:
+        raise ContractError(mismatch_code, str(root / "manifest.json"))
+    try:
+        return body, json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ContractError("manifest_malformed", str(root / "manifest.json")) from None
+
+
+def _historical_route_check(manifest: dict[str, Any], code: str = "parent_route_incompatible") -> None:
+    """Check the complete historical roster, including its persisted binary identity.
+
+    A historical route is an executable envelope, not just a model/transport
+    tuple.  Resolve each declared transport in the explicit execution
+    environment and require the persisted binary to be the same executable
+    before C2 can copy the route into a child.  The caller may then replace the
+    declared L1 envelope, but it must never silently carry a forged historical
+    binary into the child.
+    """
+
+    routes = manifest.get("routes")
+    if not isinstance(routes, dict) or set(routes) != set(ROUTES):
+        raise ContractError(code, "role set")
+    for role, route in routes.items():
+        if not isinstance(route, dict):
+            raise ContractError(code, role)
+        model, effort, transport, credential = ROUTES[role]
+        if (route.get("model_id"), route.get("effort"), route.get("transport"), route.get("credential_ref")) != (
+                model, effort, transport, credential):
+            raise ContractError(code, role)
+        if route.get("binary") != resolve_binary(transport):
+            raise ContractError(code, f"{role}: binary")
+
+
+def _c2_routes(c1_manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Copy the accepted C1 routes and replace only L1 with the existing editor Codex envelope."""
+
+    _historical_route_check(c1_manifest, "parent_route_incompatible")
+    routes = {role: dict(route) for role, route in c1_manifest["routes"].items()}
+    editor = routes["editor"]
+    if (editor.get("model_id"), editor.get("effort"), editor.get("transport"), editor.get("credential_ref")) != C2_L1_ROUTE:
+        raise ContractError("c2_editor_route_incompatible", "the L1 substitution must reuse the accepted editor route")
+    binary = resolve_binary("codex")
+    if binary != editor.get("binary"):
+        raise ContractError("transport_binary_changed", "editor/C2 L1 Codex binary")
+    l1 = dict(routes["labeller_L1"])
+    l1.update({"model_id": C2_L1_ROUTE[0], "effort": C2_L1_ROUTE[1], "transport": C2_L1_ROUTE[2],
+               "credential_ref": C2_L1_ROUTE[3], "binary": binary})
+    routes["labeller_L1"] = l1
+    return routes
+
+
+def _plan_binding(manifest: dict[str, Any]) -> dict[str, Any]:
+    """The complete immutable plan carried from the frozen parent."""
+
+    return {field: manifest.get(field) for field in (
+        "cells", "slots", "routes", "pools", "slot_reservations", "planned_reservation",
+        "reservation_revision", "digests", "label_claim", "muse", "usd", "salt", "authority",
+    )}
+
+
+def _derive_c2_manifest(found: dict[str, Any], c1: Path, c1_sha: str, c1_ledger_sha: str,
+                        original: Path, original_sha: str, original_ledger_sha: str,
+                        amendment: dict[str, str], routes: dict[str, dict[str, Any]],
+                        created_at: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Rebuild the C2 child binding from the validated parents, never from child claims."""
+
+    source_manifest = found["original_manifest"]
+    source_slots = [list(slot) for slot in source_manifest["slots"]]
+    all_keys = [f"{cell}/{role}/{slot}" for cell, role, slot in source_slots]
+    imported = found["imported"]
+    if len(all_keys) != len(set(all_keys)) or not set(imported).issubset(all_keys):
+        raise ContractError("c2_parent_plan_invalid", "duplicate or unexplained imported slot")
+    remaining_keys = [key for key in all_keys if key not in imported]
+    remaining = {field: sum(source_manifest["slot_reservations"][key][field] for key in remaining_keys)
+                 for field in ("input_tokens", "output_tokens")}
+    carried = {field: found["c1_state"][field] for field in
+               ("attempts", "input_tokens", "output_tokens", "operator_seconds", "native_visible_calls",
+                "muse_requests")}
+    headroom = {field: C2_POOLS[field] - carried[field]
+                for field in ("attempts", "input_tokens", "output_tokens", "operator_seconds")}
+    if carried["operator_seconds"] >= C2_POOLS["operator_seconds"]:
+        raise ContractError("operator_hours", str(carried["operator_seconds"]))
+    for field in ("input_tokens", "output_tokens"):
+        if remaining[field] > headroom[field]:
+            raise ContractError("planned_reservation_over_pool", f"{field}: {remaining[field]} > {headroom[field]}")
+    if len(remaining_keys) > headroom["attempts"]:
+        raise ContractError("planned_reservation_over_pool", f"attempts: {len(remaining_keys)}")
+
+    manifest = json.loads(json.dumps(source_manifest))
+    manifest.update({"schema": "pilot-t1-manifest/1+c2-l1-amendment", "created_at": created_at,
+                     "routes": routes, "amendment": amendment})
+    manifest.pop("continuation", None)
+    manifest["c2_continuation"] = {
+        "generation": "C2", "original_root": str(original.resolve()), "original_manifest_sha256": original_sha,
+        "original_ledger_sha256": original_ledger_sha, "c1_root": str(c1.resolve()),
+        "c1_manifest_sha256": c1_sha, "c1_ledger_sha256": c1_ledger_sha,
+        "c1_ledger_head": found["c1_ledger_head"], "c1_stop": found["c1_state"]["stopped"],
+        "carried": carried, "imported_slots": imported, "transport_failed_slots": found["c1_failed"],
+        "remaining_slots": len(remaining_keys), "remaining_planned_reservation": remaining,
+        "headroom_after_carry": headroom,
+        "decision": {"status": "required", "marker": C2_DECISION_MARKER,
+                     "rule": "a separate genuine C2 decision naming this manifest digest is required; the C1 "
+                             "marker and original provenance are refused"},
+        "pools": "historical T1 pools, cumulative with original and C1; no reset, no increase, no C3"}
+    return manifest, {"remaining": remaining, "carried": carried, "headroom": headroom,
+                      "remaining_keys": remaining_keys}
+
+
+def _validate_c2_manifest(candidate: dict[str, Any], expected: dict[str, Any]) -> None:
+    """Reject child plan edits at C2 run entry, while allowing only its timestamp to differ."""
+
+    actual = {key: value for key, value in candidate.items() if key != "created_at"}
+    wanted = {key: value for key, value in expected.items() if key != "created_at"}
+    if actual == wanted:
+        return
+    if candidate.get("cells") != expected.get("cells") or candidate.get("slots") != expected.get("slots"):
+        raise ContractError("c2_manifest_plan_drift", "slots or controls differ from the pinned derivation")
+    if (candidate.get("slot_reservations") != expected.get("slot_reservations")
+            or candidate.get("planned_reservation") != expected.get("planned_reservation")
+            or candidate.get("reservation_revision") != expected.get("reservation_revision")):
+        raise ContractError("c2_manifest_reservation_drift", "reservations differ from the pinned derivation")
+    if (candidate.get("pools") != expected.get("pools")
+            or candidate.get("c2_continuation", {}).get("headroom_after_carry")
+            != expected.get("c2_continuation", {}).get("headroom_after_carry")
+            or candidate.get("c2_continuation", {}).get("pools")
+            != expected.get("c2_continuation", {}).get("pools")):
+        raise ContractError("c2_manifest_pool_drift", "pools or headroom differ from the pinned derivation")
+    actual_link = candidate.get("c2_continuation", {})
+    expected_link = expected.get("c2_continuation", {})
+    if (actual_link.get("imported_slots") != expected_link.get("imported_slots")
+            or actual_link.get("transport_failed_slots") != expected_link.get("transport_failed_slots")
+            or actual_link.get("remaining_slots") != expected_link.get("remaining_slots")):
+        raise ContractError("c2_manifest_ledger_drift", "import map or child count differs from the pinned derivation")
+    if any(actual_link.get(field) != expected_link.get(field) for field in (
+        "generation", "original_root", "original_manifest_sha256", "original_ledger_sha256", "c1_root",
+        "c1_manifest_sha256", "c1_ledger_sha256", "c1_ledger_head", "c1_stop", "carried", "decision")):
+        raise ContractError("c2_manifest_lineage_drift", "parent lineage differs from the pinned derivation")
+    raise ContractError("c2_manifest_drift", "child manifest differs from the pinned derivation")
+
+
+def _ledger_body(entry: dict[str, Any]) -> dict[str, Any]:
+    """Drop hash-chain metadata and timestamps before comparing prepared records."""
+
+    return {key: value for key, value in entry.items() if key not in ("seq", "prev_sha256", "at")}
+
+
+def _is_nonnegative_int(value: Any) -> bool:
+    """Return whether a persisted charge is an actual finite integer counter."""
+
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _native_count(value: Any) -> int:
+    """Validate one raw native counter before any sums can hide a malformed component."""
+
+    if not _is_nonnegative_int(value):
+        raise ValueError("native usage counter is not a non-negative integer")
+    return value
+
+
+def _validate_c2_usage_shape(usage: Any, transport: str, attempt: str, interrupted: bool = False) -> None:
+    """Validate the persisted usage union before C2 accounting consumes it.
+
+    Non-Muse known usage is a measured pair of non-negative integer counters.
+    Non-Muse unknown usage has no counters at all.  Muse is the only route that
+    may carry a lower-bound usage record with missing counters; present values
+    still have to be non-negative integers.
+    """
+
+    if not isinstance(usage, dict) or "known" not in usage \
+            or "input_tokens" not in usage or "output_tokens" not in usage:
+        raise ContractError("c2_usage_charge_invalid", f"{attempt}: usage shape is incomplete")
+    known = usage["known"]
+    if known is True:
+        if transport == "rwh" or "lower_bound" in usage:
+            raise ContractError("c2_usage_charge_invalid", f"{attempt}: Muse usage is not measured usage")
+        for field in ("input_tokens", "output_tokens"):
+            if not _is_nonnegative_int(usage[field]):
+                raise ContractError("c2_usage_charge_invalid", f"{attempt}: {field} is not a non-negative integer")
+        return
+    if known is not False:
+        raise ContractError("c2_usage_charge_invalid", f"{attempt}: known flag is not boolean")
+    if transport == "rwh":
+        if usage.get("lower_bound") is not True:
+            if interrupted and usage["input_tokens"] is None and usage["output_tokens"] is None \
+                    and "lower_bound" not in usage:
+                return
+            raise ContractError("c2_usage_charge_invalid", f"{attempt}: Muse lower-bound marker is missing")
+        for field in ("input_tokens", "output_tokens"):
+            value = usage[field]
+            if value is not None and not _is_nonnegative_int(value):
+                raise ContractError("c2_usage_charge_invalid", f"{attempt}: {field} is not a valid lower bound")
+        steps = usage.get("max_model_steps")
+        if steps is not None and (not _is_nonnegative_int(steps) or steps != MUSE_STEPS):
+            raise ContractError("c2_usage_charge_invalid", f"{attempt}: Muse step bound is malformed")
+        return
+    if "lower_bound" in usage or usage["input_tokens"] is not None or usage["output_tokens"] is not None:
+        raise ContractError("c2_usage_charge_invalid", f"{attempt}: non-Muse unknown usage has a charge")
+
+
+def _validate_c2_charge_pair(value: Any, attempt: str) -> None:
+    """Validate a persisted reservation pair before it reaches cumulative tallying."""
+
+    if not isinstance(value, dict) or not all(_is_nonnegative_int(value.get(field))
+                                              for field in ("input_tokens", "output_tokens")):
+        raise ContractError("c2_reservation_charge_invalid", f"{attempt}: reservation charge is malformed")
+
+
+def _c2_import_prefix(found: dict[str, Any], link: dict[str, Any], lines: list[dict[str, Any]]) -> int:
+    """Require the exact genesis/import/imported-slot prefix emitted by prepare-c2."""
+
+    imported = found["imported"]
+    prefix_len = 2 + len(imported)
+    if len(lines) < prefix_len:
+        raise ContractError("c2_imported_slot_drift", "prepared imported-slot prefix is incomplete")
+    expected_import = {
+        "type": "import", "original_manifest_sha256": link["original_manifest_sha256"],
+        "original_ledger_sha256": link["original_ledger_sha256"], "c1_manifest_sha256": link["c1_manifest_sha256"],
+        "c1_ledger_sha256": link["c1_ledger_sha256"], "carried": link["carried"],
+    }
+    if _ledger_body(lines[1]) != expected_import:
+        raise ContractError("c2_carry_mismatch", "prepared import record differs from the pinned C1 total")
+    for offset, (key, item) in enumerate(imported.items(), 2):
+        expected_slot = {"type": "slot", "slot_key": key, "status": "valid", "code": "imported_from_c1",
+                         "final": item["parent_attempt"], "imported": True, "label_claim": None}
+        if _ledger_body(lines[offset]) != expected_slot:
+            raise ContractError("c2_imported_slot_drift", f"prepared imported slot {key} differs")
+    return prefix_len
+
+
+def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any],
+                      lines: list[dict[str, Any]], prefix_len: int) -> None:
+    """Validate append-only local C2 records while allowing a bounded partial resume."""
+
+    imported_keys = set(link["imported_slots"])
+    planned_keys = {f"{cell}/{role}/{slot}" for cell, role, slot in manifest["slots"]}
+    local_keys = planned_keys - imported_keys
+    slots: dict[str, dict[str, Any]] = {}
+    reserves: dict[str, dict[str, Any]] = {}
+    results: dict[str, dict[str, Any]] = {}
+    reserve_indices: dict[str, int] = {}
+    final_attempt_slots: dict[str, str] = {}
+    decisions = 0
+    open_attempts: list[str] = []
+    stop_count = 0
+    for index, entry in enumerate(lines[prefix_len:], prefix_len):
+        kind = entry.get("type")
+        if kind == "slot":
+            key = entry.get("slot_key")
+            if key in imported_keys:
+                raise ContractError("c2_imported_slot_drift", f"imported slot {key} appears in local tail")
+            if key not in local_keys or key in slots or entry.get("imported") is not None:
+                raise ContractError("c2_ledger_shape", f"unexplained local slot {key}")
+            status = entry.get("status")
+            if status not in ("valid", "invalid", NOT_DISPATCHED):
+                raise ContractError("c2_ledger_shape", f"unsupported slot status {status}")
+            _cell, role, _ = key.split("/") if isinstance(key, str) and key.count("/") == 2 else (None, None, None)
+            if status == NOT_DISPATCHED:
+                if not isinstance(entry.get("reason"), str) or "final" in entry:
+                    raise ContractError("c2_ledger_shape", f"not-dispatched slot {key} has a result shape")
+            else:
+                expected_claim = LABEL_CLAIM if role in VALIDATED else None
+                if entry.get("label_claim") != expected_claim or not isinstance(entry.get("final"), str):
+                    raise ContractError("c2_ledger_shape", f"slot {key} is not tied to a result")
+            slots[key] = entry
+        elif kind == "reserve":
+            key, attempt = entry.get("slot_key"), entry.get("attempt")
+            if key not in local_keys or not isinstance(attempt, str) or attempt in reserves:
+                raise ContractError("c2_ledger_shape", f"unexplained reservation {attempt}")
+            role = key.split("/")[1] if isinstance(key, str) and key.count("/") == 2 else None
+            if role is None or entry.get("route") != manifest["routes"].get(role) \
+                    or entry.get("reserved") != manifest["slot_reservations"].get(key):
+                raise ContractError("c2_manifest_reservation_drift", f"reservation for {key} is not bound")
+            _validate_c2_charge_pair(entry.get("reserved"), attempt)
+            if not _is_nonnegative_int(entry.get("prepared_input_estimate")):
+                raise ContractError("c2_reservation_charge_invalid", f"{attempt}: input estimate is malformed")
+            if not isinstance(entry.get("prompt_sha256"), str) or len(entry["prompt_sha256"]) != 64:
+                raise ContractError("c2_ledger_shape", f"reservation {attempt} has no prompt binding")
+            reserves[attempt] = entry
+            reserve_indices[attempt] = index
+        elif kind == "result":
+            attempt = entry.get("attempt")
+            if attempt not in reserves or attempt in results:
+                raise ContractError("c2_ledger_shape", f"result {attempt} has no unique reservation")
+            if entry.get("outcome") not in ("ok", "transport_failure", "interrupted") \
+                    or not isinstance(entry.get("usage"), dict):
+                raise ContractError("c2_ledger_shape", f"result {attempt} is not a bounded transport result")
+            _validate_c2_usage_shape(entry["usage"], reserves[attempt]["route"]["transport"], attempt,
+                                     interrupted=entry["outcome"] == "interrupted")
+            if not _is_nonnegative_int(entry.get("native_visible_calls")):
+                raise ContractError("c2_ledger_shape", f"result {attempt} has malformed native call count")
+            results[attempt] = entry
+        elif kind == "decision":
+            decisions += 1
+            if decisions > 1 or not isinstance(entry.get("sha256"), str):
+                raise ContractError("c2_ledger_shape", "C2 decision record is duplicated or malformed")
+        elif kind == "session":
+            if not _is_nonnegative_int(entry.get("seconds")) or entry["seconds"] < 1:
+                raise ContractError("c2_ledger_shape", "session duration is not bounded")
+        elif kind == "stop":
+            stop_count += 1
+            if stop_count > 1:
+                raise ContractError("c2_ledger_shape", "multiple stop records")
+        else:
+            raise ContractError("c2_ledger_shape", f"unexpected ledger entry {kind}")
+
+    by_key: dict[str, list[dict[str, Any]]] = {}
+    for reserve in reserves.values():
+        by_key.setdefault(reserve["slot_key"], []).append(reserve)
+    failed = link["transport_failed_slots"]
+    for key, entries in by_key.items():
+        entries.sort(key=lambda item: reserve_indices[item["attempt"]])
+        base = key.replace("/", ".")
+        first_attempt, first_retry = ((base + ".c2", failed[key]) if key in failed else (base, None))
+        if entries[0]["attempt"] != first_attempt or entries[0].get("retry_of") != first_retry:
+            raise ContractError("c2_ledger_shape", f"first reservation for {key} is not the bounded C2 attempt")
+        if len(entries) > 2 or (len(entries) == 2 and
+                                (entries[1]["attempt"] != entries[0]["attempt"] + ".retry"
+                                 or entries[1].get("retry_of") != entries[0]["attempt"])):
+            raise ContractError("c2_ledger_shape", f"retry chain for {key} is not bounded")
+
+    for attempt, reserve in reserves.items():
+        if attempt not in results:
+            open_attempts.append(attempt)
+            continue
+        result = results[attempt]
+        if result["outcome"] == "interrupted":
+            if result.get("native_visible_calls") != 0:
+                raise ContractError("c2_ledger_shape", f"interrupted {attempt} claims a provider call")
+            continue
+        native = root / "native" / attempt
+        required = [native / name for name in ("prompt.txt", "stdout.txt", "stderr.txt", "exit_code.txt")]
+        if any(not path.is_file() for path in required) \
+                or _file_sha(native / "prompt.txt", "c2_ledger_shape") != reserve["prompt_sha256"]:
+            raise ContractError("c2_ledger_shape", f"result {attempt} is not tied to native evidence")
+        try:
+            stdout = (native / "stdout.txt").read_bytes()
+            prompt = (native / "prompt.txt").read_text("utf-8")
+            text, usage = parse_native(reserve["route"]["transport"], native, stdout)
+            code = (native / "exit_code.txt").read_text("utf-8").splitlines()[0]
+        except (OSError, UnicodeDecodeError, ValueError, IndexError):
+            raise ContractError("c2_ledger_shape", f"native evidence for {attempt} is unreadable") from None
+        _validate_c2_usage_shape(usage, reserve["route"]["transport"], attempt)
+        prepared = estimate_tokens(prompt)
+        declared = reserve.get("prepared_input_estimate")
+        reserved_input = reserve.get("reserved", {}).get("input_tokens")
+        if (not isinstance(declared, int) or isinstance(declared, bool) or prepared != declared
+                or not isinstance(reserved_input, int) or isinstance(reserved_input, bool)
+                or prepared > reserved_input):
+            raise ContractError("c2_prompt_reservation",
+                                f"{attempt}: measured {prepared}, declared {declared}, reserved {reserved_input}")
+        expected_outcome = "ok" if code == "0" and text is not None else "transport_failure"
+        if result.get("outcome") != expected_outcome or result.get("usage") != usage \
+                or result.get("native_visible_calls") != 1:
+            raise ContractError("c2_ledger_shape", f"result {attempt} does not match native evidence")
+        if (result["outcome"] == "ok" and reserve["route"].get("transport") != "rwh"
+                and usage.get("known") is not True):
+            raise ContractError("c2_unknown_usage", f"non-Muse result {attempt} has unknown usage")
+
+    if len(open_attempts) > 1:
+        raise ContractError("c2_ledger_shape", "more than one open C2 reservation")
+    if open_attempts:
+        last_open = reserve_indices[open_attempts[0]]
+        if any(index > last_open and entry.get("type") == "reserve" for index, entry in
+               enumerate(lines[prefix_len:], prefix_len)):
+            raise ContractError("c2_ledger_shape", "open reservation is not the current bounded tail")
+    for key, entry in slots.items():
+        if entry["status"] == NOT_DISPATCHED:
+            if key in by_key:
+                raise ContractError("c2_ledger_shape", f"not-dispatched slot {key} has a reservation")
+            continue
+        final = entry["final"]
+        reserve = reserves.get(final)
+        result = results.get(final)
+        if reserve is None or result is None:
+            raise ContractError("c2_ledger_shape", f"slot {key} final {final} has no completed result")
+        own_reservations = by_key.get(key, [])
+        binding_mismatch = (
+            reserve["slot_key"] != key
+            or not own_reservations
+            or final != own_reservations[-1]["attempt"]
+            or final in final_attempt_slots
+        )
+        if binding_mismatch:
+            owner = reserve["slot_key"]
+            prior = final_attempt_slots.get(final)
+            raise ContractError("c2_ledger_shape", f"slot {key} final {final} is not its own unique terminal result "
+                                f"(reserve={owner}, prior={prior})")
+        if result["outcome"] == "interrupted":
+            raise ContractError("c2_ledger_shape", f"slot {key} is backed by an interruption")
+        if entry["status"] == "valid" and result["outcome"] != "ok":
+            raise ContractError("c2_ledger_shape", f"valid slot {key} requires a successful ok result")
+        final_attempt_slots[final] = key
+
+
+def _validate_c2_cumulative_pools(lines: list[dict[str, Any]]) -> dict[str, Any]:
+    """Apply the finite cumulative C2 pools to imported and local ledger charges.
+
+    ``tally`` is the production accounting path used for dispatch and reports: it
+    carries the imported total once, keeps a whole reservation for unknown or
+    unfinished attempts, replaces known usage, and applies Muse lower-bound
+    accounting.  Reusing it here keeps restore admission from accepting a tail
+    that the live path would eventually report over the historical pools.
+    """
+
+    state = tally(lines)
+    for field in ("attempts", "input_tokens", "output_tokens", "operator_seconds"):
+        amount = state[field]
+        cap = C2_POOLS[field]
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+            raise ContractError("c2_cumulative_accounting_unknown", f"{field}: {amount!r}")
+        if amount > cap:
+            raise ContractError("c2_cumulative_pool_exhausted", f"{field}: {amount} > {cap}")
+    return state
+
+
+def _original_prompt_sha(root: Path, attempt: str) -> str:
+    ledger = Ledger(root, sha256_bytes((root / "manifest.json").read_bytes()))
+    reserves = [entry for entry in ledger.lines if entry["type"] == "reserve" and entry["attempt"] == attempt]
+    if len(reserves) != 1:
+        raise ContractError("parent_evidence_missing", f"{attempt}: reserve")
+    return reserves[0]["prompt_sha256"]
+
+
+def verify_c2_parents(c1: Path, c1_sha: str, c1_ledger_sha: str, original: Path, original_sha: str,
+                     original_ledger_sha: str, frozen: Path) -> dict[str, Any]:
+    """Verify exactly the stopped original plus its one stopped C1 repair, without writing either root."""
+
+    original_found = verify_parent(original, original_sha, frozen, original_ledger_sha)
+    original_manifest = original_found["manifest"]
+    _historical_route_check(original_manifest)
+    _, c1_manifest = _read_pinned_manifest(c1, c1_sha, "c1_manifest_missing", "c1_manifest_hash_mismatch")
+    if c1.resolve() == original.resolve():
+        raise ContractError("c2_parent_reused", "C1 and original roots must be distinct")
+    if c1_manifest.get("schema") != "pilot-t1-manifest/1+continuation" or "continuation" not in c1_manifest \
+            or "c2_continuation" in c1_manifest:
+        raise ContractError("c3_chain_unsupported", "C2 accepts one stopped C1, not a general chain")
+    _historical_route_check(c1_manifest, "c1_route_drift")
+    if _plan_binding(c1_manifest) != _plan_binding(original_manifest):
+        raise ContractError("c1_manifest_drift", "C1 must retain the original plan and roster")
+    link = c1_manifest["continuation"]
+    if link.get("parent_root") != str(original.resolve()) or link.get("parent_manifest_sha256") != original_sha \
+            or link.get("parent_ledger_sha256") != original_ledger_sha:
+        raise ContractError("c1_parent_binding_mismatch", "C1 is not the pinned original continuation")
+    try:
+        c1_ledger_bytes = (c1 / "ledger.jsonl").read_bytes()
+    except OSError:
+        raise ContractError("c1_ledger_missing", str(c1 / "ledger.jsonl")) from None
+    if sha256_bytes(c1_ledger_bytes) != c1_ledger_sha:
+        raise ContractError("c1_ledger_hash_mismatch", str(c1 / "ledger.jsonl"))
+    c1_ledger = Ledger(c1, c1_sha)
+    c1_lines, c1_state = c1_ledger.lines, tally(c1_ledger.lines)
+    if not c1_state["stopped"]:
+        raise ContractError("c1_not_stopped", "C2 requires the accepted stopped C1")
+    if c1_state["open"]:
+        raise ContractError("c1_open_reservation", str(sorted(c1_state["open"])))
+    imports = [entry for entry in c1_lines if entry["type"] == "import"]
+    decisions = [entry for entry in c1_lines if entry["type"] == "decision"]
+    sessions = [entry for entry in c1_lines if entry["type"] == "session"]
+    if len(imports) != 1 or len(decisions) != 1 or len(sessions) != 1:
+        raise ContractError("c1_shape_unsupported", "expected one import, decision and session")
+    if imports[0] != c1_lines[1] or imports[0]["carried"] != original_found["carried"]:
+        raise ContractError("c1_carry_mismatch", "C1 did not carry the original charge exactly once")
+    decision = decisions[0]
+    try:
+        decision_bytes = Path(decision["path"]).read_bytes()
+    except (KeyError, OSError):
+        raise ContractError("c1_decision_missing", "C1 decision evidence is unreadable") from None
+    if sha256_bytes(decision_bytes) != decision.get("sha256") \
+            or f"{DECISION_MARKER} {c1_sha}" not in decision_bytes.decode("utf-8", "replace"):
+        raise ContractError("c1_decision_invalid", "C1 decision is not bound to the pinned C1 manifest")
+    if decision.get("sha256") == c1_manifest.get("owner_provenance", {}).get("sha256"):
+        raise ContractError("c1_decision_invalid", "C1 reused the original provenance")
+    imported = original_found["imported"]
+    if link.get("imported_slots") != imported:
+        raise ContractError("c1_import_mismatch", "C1 imported slots differ from the original")
+    for item in imported.values():
+        if _file_sha(c1 / "artifacts" / item["unit"], "c1_imported_unit_missing") != item["unit_sha256"]:
+            raise ContractError("c1_imported_unit_changed", item["unit"])
+    original_failed = original_found["transport_failed"]
+    if link.get("transport_failed_slots") != original_failed:
+        raise ContractError("c1_failure_binding_mismatch", "C1 failure map differs from the original")
+    reserves = [entry for entry in c1_lines if entry["type"] == "reserve"]
+    results = [entry for entry in c1_lines if entry["type"] == "result"]
+    if set(c1_state["done"]) != set(imported) or len(reserves) != len(original_failed) \
+            or len(results) != len(original_failed):
+        raise ContractError("c1_shape_unsupported", "C1 contains an extra or missing observed slot")
+    c1_failed: dict[str, str] = {}
+    for key, original_attempt in original_failed.items():
+        matching = [entry for entry in reserves if entry.get("slot_key") == key]
+        if len(matching) != 1:
+            raise ContractError("c1_failure_binding_mismatch", key)
+        reserve = matching[0]
+        attempt = reserve["attempt"]
+        role = key.split("/")[1]
+        if attempt != f"{original_attempt}.c1" or reserve.get("retry_of") != original_attempt \
+                or reserve.get("route") != original_manifest["routes"][role] \
+                or reserve.get("prompt_sha256") != _original_prompt_sha(original, original_attempt):
+            raise ContractError("c1_failure_binding_mismatch", attempt)
+        matching_result = [entry for entry in results if entry.get("attempt") == attempt]
+        if len(matching_result) != 1 or matching_result[0].get("outcome") != "transport_failure" \
+                or matching_result[0].get("usage") != {"known": False, "input_tokens": None, "output_tokens": None} \
+                or matching_result[0].get("native_visible_calls") != 1:
+            raise ContractError("c1_failure_shape_unsupported", attempt)
+        native = c1 / "native" / attempt
+        if not _confirmed_no_output(native):
+            raise ContractError("c1_failed_slot_has_output", attempt)
+        if _file_sha(native / "prompt.txt", "c1_evidence_missing") != reserve["prompt_sha256"]:
+            raise ContractError("c1_evidence_tampered", f"{attempt}: prompt")
+        c1_failed[key] = attempt
+    if c1_state["stopped"] != "unknown_usage":
+        raise ContractError("c1_stop_unsupported", str(c1_state["stopped"]))
+    expected = dict(original_found["carried"])
+    for reserve in reserves:
+        expected["attempts"] += 1
+        expected["input_tokens"] += reserve["reserved"]["input_tokens"]
+        expected["output_tokens"] += reserve["reserved"]["output_tokens"]
+        expected["native_visible_calls"] += 1
+        expected["muse_requests"] += reserve["route"]["transport"] == "rwh"
+    expected["operator_seconds"] += sessions[0]["seconds"]
+    for field in ("attempts", "input_tokens", "output_tokens", "operator_seconds", "native_visible_calls",
+                  "muse_requests"):
+        if c1_state[field] != expected[field]:
+            raise ContractError("c1_carry_mismatch", field)
+    return {"original": original_found, "original_manifest": original_manifest, "c1_manifest": c1_manifest,
+            "c1_ledger": c1_ledger, "c1_state": c1_state, "c1_ledger_sha256": c1_ledger_sha,
+            "c1_ledger_head": c1_ledger.head, "imported": imported, "c1_failed": c1_failed,
+            "c1_decision_sha256": decision["sha256"]}
+
+
+def prepare_c2(root: Path, c1: Path, c1_sha: str, c1_ledger_sha: str, original: Path, original_sha: str,
+               original_ledger_sha: str, frozen: Path) -> dict[str, Any]:
+    """Create only a preregistered C2 child; no decision or provider dispatch is performed."""
+
+    if root.exists():
+        raise ContractError("output_root_used", f"{root}: a previously used root never restarts its budget")
+    if root.resolve() in {c1.resolve(), original.resolve()}:
+        raise ContractError("c2_parent_reused", "the original and C1 roots are never reused")
+    amendment = load_c2_amendment()
+    found = verify_c2_parents(c1.resolve(), c1_sha, c1_ledger_sha, original.resolve(), original_sha,
+                              original_ledger_sha, frozen)
+    routes = _c2_routes(found["c1_manifest"])
+    manifest, derived = _derive_c2_manifest(found, c1, c1_sha, c1_ledger_sha, original, original_sha,
+                                             original_ledger_sha, amendment, routes, now())
+    remaining = derived["remaining"]
+    carried = derived["carried"]
+    headroom = derived["headroom"]
+    remaining_keys = derived["remaining_keys"]
+    root.mkdir(parents=True)
+    (root / "artifacts").mkdir()
+    for name, data in found["original"]["units"].items():
+        (root / "artifacts" / name).write_bytes(data)
+    body = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True).encode() + b"\n"
+    (root / "manifest.json").write_bytes(body)
+    ledger = Ledger(root, sha256_bytes(body), create=True)
+    ledger.append({"type": "import", "original_manifest_sha256": original_sha, "original_ledger_sha256": original_ledger_sha,
+                   "c1_manifest_sha256": c1_sha, "c1_ledger_sha256": c1_ledger_sha, "carried": carried, "at": now()})
+    for key, item in found["imported"].items():
+        ledger.append({"type": "slot", "slot_key": key, "status": "valid", "code": "imported_from_c1",
+                       "final": item["parent_attempt"], "imported": True, "label_claim": None})
+    return {"root": str(root), "manifest_sha256": sha256_bytes(body), "amendment": amendment,
+            "original_manifest_sha256": original_sha, "original_ledger_sha256": original_ledger_sha,
+            "c1_manifest_sha256": c1_sha, "c1_ledger_sha256": c1_ledger_sha, "carried": carried,
+            "imported_slots": sorted(found["imported"]), "transport_failed_slots": found["c1_failed"],
+            "remaining_slots": len(remaining_keys), "remaining_planned_reservation": remaining,
+            "headroom_after_carry": headroom, "decision": "required; not granted by prepare",
+            "live_calls_made": 0}
 
 
 def prepare_continuation(root: Path, parent: Path, parent_sha: str, ledger_sha: str, frozen: Path
@@ -590,8 +1196,10 @@ def parse_native(transport: str, out: Path, stdout: bytes) -> tuple[str | None, 
         if transport == "claude":
             data = json.loads(stdout)
             u = data["usage"]
-            usage = {"known": True, "input_tokens": u["input_tokens"] + u.get("cache_read_input_tokens", 0)
-                     + u.get("cache_creation_input_tokens", 0), "output_tokens": u["output_tokens"],
+            usage = {"known": True, "input_tokens": _native_count(u["input_tokens"])
+                     + _native_count(u.get("cache_read_input_tokens", 0))
+                     + _native_count(u.get("cache_creation_input_tokens", 0)),
+                     "output_tokens": _native_count(u["output_tokens"]),
                      "list_price_usd_telemetry": data.get("total_cost_usd")}
             return (None if data.get("is_error") else data["result"]), usage
         if transport == "codex":
@@ -600,21 +1208,29 @@ def parse_native(transport: str, out: Path, stdout: bytes) -> tuple[str | None, 
                 event = json.loads(line)
                 if event.get("type") == "turn.completed":
                     u = event["usage"]  # input_tokens already includes cached input; reasoning counted once
-                    usage = {"known": True, "input_tokens": u["input_tokens"],
-                             "output_tokens": u["output_tokens"] + u.get("reasoning_output_tokens", 0)}
+                    usage = {"known": True, "input_tokens": _native_count(u["input_tokens"]),
+                             "output_tokens": _native_count(u["output_tokens"])
+                             + _native_count(u.get("reasoning_output_tokens", 0))}
             text = (out / "last_message.txt").read_text("utf-8")
             return text, usage
         if transport == "gemini":
             data = json.loads(stdout)
             tokens = [m["tokens"] for m in data["stats"]["models"].values()]
-            usage = {"known": True, "input_tokens": sum(t["prompt"] for t in tokens),
-                     "output_tokens": sum(t["candidates"] + t.get("thoughts", 0) for t in tokens)}
+            usage = {"known": True, "input_tokens": sum(_native_count(t["prompt"]) for t in tokens),
+                     "output_tokens": sum(_native_count(t["candidates"])
+                                           + _native_count(t.get("thoughts", 0)) for t in tokens)}
             return data["response"], usage
         report = json.loads((out / "rwh" / "report.json").read_bytes())
         t = report.get("tokens") or {}
-        usage = {"known": False, "lower_bound": True, "input_tokens": t.get("inputTokens"),
-                 "output_tokens": (t["outputTokens"] + t.get("reasoningOutputTokens", 0)) if "outputTokens" in t
-                 else None, "hidden_retries": "unknown", "max_model_steps": MUSE_STEPS}
+        for field in ("inputTokens", "outputTokens", "reasoningOutputTokens"):
+            if field in t and t[field] is not None:
+                _native_count(t[field])
+        usage = {"known": False, "lower_bound": True,
+                 "input_tokens": t.get("inputTokens"),
+                 "output_tokens": (_native_count(t["outputTokens"])
+                                   + _native_count(t.get("reasoningOutputTokens", 0)))
+                 if "outputTokens" in t and t["outputTokens"] is not None else None,
+                 "hidden_retries": "unknown", "max_model_steps": MUSE_STEPS}
         return (report["final_message"] if report.get("status") == "completed" else None), usage
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None, dict(unknown)
@@ -669,7 +1285,7 @@ def mutate(source: str, inventory: dict[str, Any], kind: str, numbers: Any
 
 class Run:
     def __init__(self, root: Path, frozen: Path, manifest_sha: str, provenance: Path,
-                 decision: Path | None = None) -> None:
+                 decision: Path | None = None, decision_kind: str = "continuation") -> None:
         try:
             body = (root / "manifest.json").read_bytes()
         except OSError:
@@ -688,7 +1304,10 @@ class Run:
                 raise ContractError("transport_binary_changed", role)
         self.ledger = Ledger(root, manifest_sha)
         self.retry_of: dict[str, str] = {}
-        if "continuation" in self.manifest:
+        self.retry_suffix = ".c1"
+        if "c2_continuation" in self.manifest:
+            self.open_c2_continuation(frozen, manifest_sha, decision, decision_kind)
+        elif "continuation" in self.manifest:
             self.open_continuation(frozen, manifest_sha, decision)
         elif decision is not None:
             raise ContractError("continuation_decision_unexpected", "this root is not a continuation")
@@ -721,6 +1340,57 @@ class Run:
             self.ledger.append({"type": "decision", "path": str(decision.resolve()), "sha256": sha256_bytes(text),
                                 "at": now()})
         self.retry_of = dict(link["transport_failed_slots"])
+
+    def open_c2_continuation(self, frozen: Path, manifest_sha: str, decision: Path | None,
+                             decision_kind: str) -> None:
+        if decision is None:
+            raise ContractError("c2_decision_missing", "a separate C2 decision is required")
+        if decision_kind != "c2":
+            raise ContractError("c2_decision_required", "C2 requires --c2-decision; the C1 option is not authority")
+        amendment = load_c2_amendment()
+        if self.manifest.get("amendment") != amendment:
+            raise ContractError("c2_amendment_mismatch", "manifest is not bound to the reviewed amendment")
+        link = self.manifest.get("c2_continuation")
+        if not isinstance(link, dict):
+            raise ContractError("c2_manifest_lineage_drift", "C2 continuation binding is missing")
+        try:
+            found = verify_c2_parents(Path(link["c1_root"]), link["c1_manifest_sha256"],
+                                      link["c1_ledger_sha256"], Path(link["original_root"]),
+                                      link["original_manifest_sha256"], link["original_ledger_sha256"], frozen)
+        except ContractError as error:
+            raise ContractError("c2_parent_changed_since_prepare", f"{link.get('c1_root')}: {error}") from None
+        expected_routes = _c2_routes(found["c1_manifest"])
+        if self.manifest.get("routes") != expected_routes:
+            raise ContractError("c2_route_drift", "only labeller_L1 may be amended")
+        expected_manifest, derived = _derive_c2_manifest(
+            found, Path(link["c1_root"]), link["c1_manifest_sha256"], link["c1_ledger_sha256"],
+            Path(link["original_root"]), link["original_manifest_sha256"], link["original_ledger_sha256"],
+            amendment, expected_routes, self.manifest.get("created_at", ""))
+        _validate_c2_manifest(self.manifest, expected_manifest)
+        if link.get("c1_ledger_head") != found["c1_ledger_head"] or link.get("carried") != derived["carried"]:
+            raise ContractError("c2_carry_mismatch", "C2 carry differs from the pinned C1 ledger")
+        prefix_len = _c2_import_prefix(found, link, self.ledger.lines)
+        _validate_c2_tail(self.root, self.manifest, link, self.ledger.lines, prefix_len)
+        _validate_c2_cumulative_pools(self.ledger.lines)
+        for item in link["imported_slots"].values():
+            if _file_sha(self.root / "artifacts" / item["unit"], "imported_unit_missing") != item["unit_sha256"]:
+                raise ContractError("imported_unit_changed", item["unit"])
+        try:
+            text = decision.read_bytes()
+            decoded = text.decode("utf-8", "strict")
+        except (OSError, UnicodeDecodeError):
+            raise ContractError("c2_decision_unreadable", str(decision)) from None
+        digest = sha256_bytes(text)
+        if digest in (self.manifest["owner_provenance"]["sha256"], found["c1_decision_sha256"]) \
+                or f"{C2_DECISION_MARKER} {manifest_sha}" not in decoded:
+            raise ContractError("c2_decision_unbound", "prior provenance/C1 marker or wrong C2 manifest")
+        recorded = [entry["sha256"] for entry in self.ledger.lines if entry["type"] == "decision"]
+        if recorded and recorded[0] != digest:
+            raise ContractError("c2_decision_changed", "differs from the recorded C2 decision")
+        if not recorded:
+            self.ledger.append({"type": "decision", "path": str(decision.resolve()), "sha256": digest, "at": now()})
+        self.retry_of = dict(link["transport_failed_slots"])
+        self.retry_suffix = ".c2"
 
     def load(self, name: str) -> Any:
         path = self.root / "artifacts" / name
@@ -942,7 +1612,7 @@ class Run:
             return
         route, retry_of, attempt = self.manifest["routes"][role], None, key.replace("/", ".")
         if key in self.retry_of:  # the parent's charged transport failure was the first try: one repaired attempt
-            retry_of, attempt = self.retry_of[key], attempt + ".c1"
+            retry_of, attempt = self.retry_of[key], attempt + self.retry_suffix
         while True:
             self.reserve(route, prompt, attempt, key, retry_of)
             text, usage, outcome = self.dispatch(route, prompt, attempt)
@@ -1046,22 +1716,40 @@ def main(argv: list[str] | None = None) -> int:
             sub.add_argument("--manifest-sha256", required=True)
             sub.add_argument("--max-dispatch", type=int)
             sub.add_argument("--continuation-decision", type=Path)
+            sub.add_argument("--c2-decision", type=Path)
     sub = commands.add_parser("prepare-continuation")
     sub.add_argument("--root", type=Path, required=True)
     sub.add_argument("--parent-root", type=Path, required=True)
     sub.add_argument("--parent-manifest-sha256", required=True)
     sub.add_argument("--parent-ledger-sha256", required=True)
     sub.add_argument("--frozen", type=Path, required=True)
+    sub = commands.add_parser("prepare-c2")
+    sub.add_argument("--root", type=Path, required=True)
+    sub.add_argument("--c1-root", type=Path, required=True)
+    sub.add_argument("--c1-manifest-sha256", required=True)
+    sub.add_argument("--c1-ledger-sha256", required=True)
+    sub.add_argument("--original-root", type=Path, required=True)
+    sub.add_argument("--original-manifest-sha256", required=True)
+    sub.add_argument("--original-ledger-sha256", required=True)
+    sub.add_argument("--frozen", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "run" and args.continuation_decision is not None and args.c2_decision is not None:
+            raise ContractError("decision_ambiguous", "choose one continuation decision option")
         if args.command == "freeze":
             result = freeze(args.root.resolve(), args.frozen, args.owner_provenance)
         elif args.command == "prepare-continuation":
             result = prepare_continuation(args.root.resolve(), args.parent_root.resolve(),
                                           args.parent_manifest_sha256, args.parent_ledger_sha256, args.frozen)
+        elif args.command == "prepare-c2":
+            result = prepare_c2(args.root.resolve(), args.c1_root.resolve(), args.c1_manifest_sha256,
+                                args.c1_ledger_sha256, args.original_root.resolve(), args.original_manifest_sha256,
+                                args.original_ledger_sha256, args.frozen)
         else:
-            run = Run(args.root.resolve(), args.frozen, args.manifest_sha256, args.owner_provenance,
-                      args.continuation_decision)
+            decision = args.c2_decision or args.continuation_decision
+            decision_kind = "c2" if args.c2_decision is not None else "continuation"
+            run = Run(args.root.resolve(), args.frozen, args.manifest_sha256, args.owner_provenance, decision,
+                      decision_kind)
             result = run.execute(args.max_dispatch)
     except (ContractError, OSError, ValueError, KeyError, TypeError) as error:
         if not isinstance(error, ContractError):
