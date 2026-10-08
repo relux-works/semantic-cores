@@ -119,6 +119,20 @@ def _append_c2_tail(c: C2Continuation, chains: dict[str, int], usage_by_key: dic
     c.replace_child_ledger(lines[1:])
 
 
+def _rewrite_ledger(root: Path, mutate) -> str:
+    """Re-chain a synthetic ledger after one caller-controlled persisted mutation."""
+
+    entries = [json.loads(line) for line in (root / "ledger.jsonl").read_text().splitlines()]
+    (root / "ledger.jsonl").unlink()
+    manifest_sha = hashlib.sha256((root / "manifest.json").read_bytes()).hexdigest()
+    ledger = t1.Ledger(root, manifest_sha, create=True)
+    for entry in entries[1:]:
+        body = {key: value for key, value in entry.items() if key not in ("seq", "prev_sha256")}
+        mutate(body)
+        ledger.append(body)
+    return hashlib.sha256((root / "ledger.jsonl").read_bytes()).hexdigest()
+
+
 class Continuation:
     """A stopped synthetic parent (author valid, Gemini transport failure with unknown usage) plus a child."""
 
@@ -447,6 +461,21 @@ class ContinuationTest(unittest.TestCase):
         stdout.write_bytes(b"")
         self.assertEqual(g.prepare().returncode, 0)
 
+    def test_prepare_refuses_failed_author_result_with_native_success_before_import(self) -> None:
+        """A persisted failed author result is not importable merely because native bytes parse as success."""
+
+        c = Continuation(self.tmp / "failed-author")
+        ledger_sha = _rewrite_ledger(
+            c.parent.root,
+            lambda entry: entry.update(outcome="transport_failure")
+            if entry.get("type") == "result" and entry.get("attempt") == "en-01.author.author" else None,
+        )
+        self.assertIn('"result"', (c.parent.root / "native/en-01.author.author/stdout.txt").read_text())
+        out = c.prepare(ledger_sha=ledger_sha)
+        self.assertNotEqual(out.returncode, 0, out.stdout)
+        self.assertIn("parent_shape_unsupported", out.stderr)
+        self.assertFalse(c.child.exists())
+
     # Claim: after prepare, a reset carry (re-chained ledger with zero/dropped unknown charge), a changed
     # imported unit, or a parent changed since prepare refuses the child run before any call.
     def test_child_refuses_reset_and_changed_imports(self) -> None:
@@ -681,6 +710,78 @@ class C2ContinuationTest(unittest.TestCase):
         out = ghost.run_child("--c2-decision", ghost.decide(), "--max-dispatch", 0)
         self.assertIn("c2_ledger_shape", out.stderr)
         self.assertEqual(len(ghost.original.calls()), before)
+
+    def test_c2_run_rejects_orphan_successful_result_before_report_or_provider(self) -> None:
+        """A successful local native result must have one own slot final, not only a reserve/result pair."""
+
+        c = C2Continuation(self.tmp / "orphan-result")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        key = "en-01/fact_inventory/v"
+        attempt = key.replace("/", ".")
+        route = manifest["routes"]["fact_inventory"]
+        usage = _write_c2_native(c.child, attempt, route)
+        lines = c.child_ledger()[:3]
+        lines.extend((
+            {"type": "reserve", "attempt": attempt, "slot_key": key, "retry_of": None,
+             "route": route, "reserved": manifest["slot_reservations"][key], "prepared_input_estimate": 0,
+             "prompt_sha256": hashlib.sha256(b"").hexdigest()},
+            {"type": "result", "attempt": attempt, "outcome": "ok", "usage": usage,
+             "native_visible_calls": 1, "hidden_retries": "unknown"},
+        ))
+        c.replace_child_ledger(lines[1:])
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_ledger_shape", out.stderr)
+        self.assertIn("no unique terminal slot final", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    def test_c2_run_rejects_interrupted_result_without_fail_closed_stop(self) -> None:
+        """An interrupted result cannot become a reportable absence without the executor's stop disposition."""
+
+        c = C2Continuation(self.tmp / "interrupted-without-stop")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        key = "en-01/fact_inventory/v"
+        attempt = key.replace("/", ".")
+        route = manifest["routes"]["fact_inventory"]
+        lines = c.child_ledger()[:3]
+        lines.extend((
+            {"type": "reserve", "attempt": attempt, "slot_key": key, "retry_of": None,
+             "route": route, "reserved": manifest["slot_reservations"][key], "prepared_input_estimate": 0,
+             "prompt_sha256": hashlib.sha256(b"").hexdigest()},
+            {"type": "result", "attempt": attempt, "outcome": "interrupted",
+             "usage": {"known": False, "input_tokens": None, "output_tokens": None},
+             "native_visible_calls": 0, "hidden_retries": "unknown"},
+        ))
+        c.replace_child_ledger(lines[1:])
+        before = len(c.original.calls())
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("c2_ledger_shape", out.stderr)
+        self.assertIn("fail-closed stop disposition", out.stderr)
+        self.assertEqual(out.stdout, "")
+        self.assertEqual(len(c.original.calls()), before)
+        self.assertEqual([entry for entry in c.child_ledger() if entry["type"] == "decision"], [])
+
+    def test_c2_run_accepts_bounded_failed_predecessor_with_own_retry_final(self) -> None:
+        """A failed first attempt remains admissible only when its one bounded retry owns the slot final."""
+
+        c = C2Continuation(self.tmp / "bounded-retry")
+        self.assertEqual(c.prepare().returncode, 0)
+        _append_c2_tail(c, {"en-01/fact_inventory/v": 2})
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        entries = c.child_ledger()
+        results = {entry["attempt"]: entry for entry in entries if entry["type"] == "result"}
+        self.assertEqual(results["en-01.fact_inventory.v"]["outcome"], "transport_failure")
+        self.assertEqual(results["en-01.fact_inventory.v.retry"]["outcome"], "ok")
+        slot = next(entry for entry in entries
+                    if entry.get("type") == "slot" and entry.get("slot_key") == "en-01/fact_inventory/v")
+        self.assertEqual(slot["final"], "en-01.fact_inventory.v.retry")
 
     # Claim: a legitimate partial C2 tail resumes from imported plus observed state, never rerolls the
     # author or the already-observed L1 slot, and keeps the same decision/manifest binding.

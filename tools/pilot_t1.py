@@ -354,6 +354,9 @@ def verify_parent(parent: Path, parent_sha: str, frozen: Path, ledger_sha: str) 
         if role != "author" or slot["status"] != "valid":
             continue  # only validated author units are reused; every other slot is observed again
         attempt = slot["final"]
+        if results[attempt].get("outcome") != "ok":
+            raise ContractError("parent_shape_unsupported",
+                                f"{attempt}: author result outcome is {results[attempt]['outcome']!r}")
         native = parent / "native" / attempt
         prompt_sha = _file_sha(native / "prompt.txt", "parent_evidence_missing")
         if prompt_sha != reserves[attempt]["prompt_sha256"]:
@@ -691,6 +694,7 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
     decisions = 0
     open_attempts: list[str] = []
     stop_count = 0
+    stop_codes: list[Any] = []
     for index, entry in enumerate(lines[prefix_len:], prefix_len):
         kind = entry.get("type")
         if kind == "slot":
@@ -749,12 +753,17 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
             stop_count += 1
             if stop_count > 1:
                 raise ContractError("c2_ledger_shape", "multiple stop records")
+            stop_codes.append(entry.get("code"))
         else:
             raise ContractError("c2_ledger_shape", f"unexpected ledger entry {kind}")
 
     by_key: dict[str, list[dict[str, Any]]] = {}
+    retry_children: dict[str, list[str]] = {}
     for reserve in reserves.values():
         by_key.setdefault(reserve["slot_key"], []).append(reserve)
+        retry_of = reserve.get("retry_of")
+        if retry_of is not None:
+            retry_children.setdefault(retry_of, []).append(reserve["attempt"])
     failed = link["transport_failed_slots"]
     for key, entries in by_key.items():
         entries.sort(key=lambda item: reserve_indices[item["attempt"]])
@@ -839,6 +848,24 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
         if entry["status"] == "valid" and result["outcome"] != "ok":
             raise ContractError("c2_ledger_shape", f"valid slot {key} requires a successful ok result")
         final_attempt_slots[final] = key
+
+    # A completed local result must either be the unique terminal result of one
+    # local slot, or be the failed predecessor of the one bounded retry that
+    # owns that slot.  Interrupted results are only admissible when the
+    # executor recorded its fail-closed stop disposition.  Without this
+    # reverse binding, a successful native result can be charged and reported
+    # while the slot remains absent, then be silently rerun on resume.
+    for attempt, result in results.items():
+        if attempt in final_attempt_slots:
+            continue
+        if result["outcome"] == "interrupted":
+            if "interrupted_attempt" not in stop_codes:
+                raise ContractError("c2_ledger_shape",
+                                    f"interrupted {attempt} lacks a fail-closed stop disposition")
+            continue
+        if result["outcome"] == "transport_failure" and len(retry_children.get(attempt, [])) == 1:
+            continue
+        raise ContractError("c2_ledger_shape", f"result {attempt} has no unique terminal slot final")
 
 
 def _validate_c2_cumulative_pools(lines: list[dict[str, Any]]) -> dict[str, Any]:
