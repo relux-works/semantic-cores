@@ -1,9 +1,9 @@
-# TASK-261007-37zjcq — additive T1 C2 L1 substitution amendment
+# TASK-261009-363xcm — additive T1 C2 L1 substitution amendment
 
-Date: 2026-10-07  
-Status: **PROPOSED OFFLINE; NOT RELEASED.** This packet is a preregistration
-and release-boundary record, not an owner decision, signature, model call, or
-semantic result.
+Date: 2026-10-09
+Status: **OWNER-APPROVED OFFLINE RELEASE; NO PROVIDER CALL.** This packet is a
+release-boundary record, not a C2 authority record, model call, or semantic
+result.
 
 ## Successor provenance — TASK-261008-173zrs, surface A only
 
@@ -23,9 +23,11 @@ is implied.
 
 The accepted Gemini individual-account stop is retained. This amendment does
 not restore Gemini access and does not assert that the account, entitlement,
-provider request, quota, invoice, or native Codex telemetry is available. It
-proposes one additive L1-only route for a separately released C2, subject to
-independent review and a genuine separate C2 authority record.
+provider request, quota, invoice, or native Codex telemetry is available. The
+owner-approved release authorizes one additive L1-only provider substitution
+for C2, with the governed editor and replacement L1 both bound to
+`gpt-6-luna/max`, subject to independent review and a genuine separate C2
+authority record.
 
 The original T1 root and the stopped C1 root remain permanent stops and are
 read-only inputs. No historical manifest, ledger, route, selection,
@@ -39,7 +41,7 @@ Only this role is amended for the eventual C2 child:
 
 | Role | Model | Effort | Transport | Credential reference |
 | --- | --- | --- | --- | --- |
-| `labeller_L1` | `gpt-6-luna` | `medium` | existing Codex CLI | `codex-chatgpt-login:~/.codex/auth.json` |
+| `labeller_L1` | `gpt-6-luna` | `max` | existing Codex CLI | `codex-chatgpt-login:~/.codex/auth.json` |
 
 The L1 reservation remains the frozen `6500` input / `2000` billed-output
 tokens per request. The executor reuses the accepted editor's Codex
@@ -54,10 +56,10 @@ All other roles and controls remain byte/meaning unchanged:
 | `fact_inventory` | `claude-sonnet-5-5` / `low` | Claude CLI | `claude-cli-login:~/.claude` |
 | `preservation_auditor` | `claude-sonnet-5-5` / `medium` | Claude CLI | `claude-cli-login:~/.claude` |
 | `oracle` | `claude-opus-5-5` / `medium` | Claude CLI | `claude-cli-login:~/.claude` |
-| `editor` | `gpt-6-luna` / `medium` | Codex CLI | `codex-chatgpt-login:~/.codex/auth.json` |
+| `editor` | `gpt-6-luna` / `max` | Codex CLI | `codex-chatgpt-login:~/.codex/auth.json` |
 | `labeller_L2` | `muse-spark-1.3` / `low` | exact production `/Users/alexis/.local/share/rwh/bin/rwh`, max 6 steps / 2m | `works.relux.rwh.muse-login` |
 
-The editor and proposed L1 are the same Codex model/family. This is an
+The editor and C2 L1 are the same Codex model/family. This is an
 explicit editor/L1 dependence: separate prompts and processes do not make
 the observations statistically independent. Claude author/oracle-side roles
 and Muse L2 remain separate model families, but three model families are not
@@ -74,11 +76,14 @@ executable. A missing, forged, or otherwise drifted historical binary refuses
 before child creation and provider dispatch. This is an offline executable
 identity check; it does not call a model or infer provider success.
 
-The original and C1 route objects remain read-only inputs. C2 copies every
-historical route envelope byte-for-byte and changes only the declared
-`labeller_L1` model/effort/transport/credential envelope, with the L1 binary
-bound to the accepted editor Codex executable. An ambient executable upgrade
-is route drift, not permission to rewrite a pinned historical route.
+The original and C1 route objects remain read-only inputs. Their historical
+editor route remains `gpt-6-luna/medium`; C2 derives a new editor envelope with
+the same model, Codex transport, credential reference and binary, changing only
+its approved effort to `max`. It changes the declared `labeller_L1`
+model/effort/transport/credential envelope from Gemini to the same Codex max
+release, with the L1 binary bound to the accepted editor Codex executable. An
+ambient executable upgrade is route drift, not permission to rewrite a pinned
+historical route.
 
 The 73 planned slots, four preservation controls, validators, stopping rules,
 agreement-only label claim, no-human-reference-accuracy claim, and

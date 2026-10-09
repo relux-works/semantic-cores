@@ -536,8 +536,9 @@ class C2ContinuationTest(unittest.TestCase):
         self._tmp.cleanup()
 
     # Claim: the real prepare-c2 entry point revalidates both roots, carries the stopped C1 total exactly once,
-    # preserves the old roots, imports the exact author bytes, and changes only the L1 route in a new manifest.
-    def test_prepare_accepts_exact_historical_binaries_and_only_amends_l1(self) -> None:
+    # preserves the old roots, imports the exact author bytes, and derives the owner-approved max editor/L1
+    # release while changing no other route or cap.
+    def test_prepare_accepts_exact_historical_binaries_and_derives_max_editor_l1_release(self) -> None:
         c = C2Continuation(self.tmp)
         before_original = tree(c.original.root)
         before_c1 = tree(c.c1_root)
@@ -566,15 +567,25 @@ class C2ContinuationTest(unittest.TestCase):
         manifest = json.loads((c.child / "manifest.json").read_text())
         self.assertEqual(manifest["schema"], "pilot-t1-manifest/1+c2-l1-amendment")
         self.assertEqual(manifest["routes"]["labeller_L1"]["model_id"], "gpt-6-luna")
-        self.assertEqual(manifest["routes"]["labeller_L1"]["effort"], "medium")
+        self.assertEqual(manifest["routes"]["labeller_L1"]["effort"], "max")
         self.assertEqual(manifest["routes"]["labeller_L1"]["transport"], "codex")
         self.assertEqual(manifest["routes"]["labeller_L1"]["credential_ref"],
                          "codex-chatgpt-login:~/.codex/auth.json")
+        self.assertEqual(manifest["routes"]["editor"]["model_id"], "gpt-6-luna")
+        self.assertEqual(manifest["routes"]["editor"]["effort"], "max")
+        self.assertEqual(manifest["routes"]["editor"]["transport"], "codex")
+        amendment_text = t1.C2_AMENDMENT.read_text("utf-8")
+        self.assertIn("Status: **OWNER-APPROVED OFFLINE RELEASE; NO PROVIDER CALL.**", amendment_text)
+        self.assertIn("| `labeller_L1` | `gpt-6-luna` | `max` | existing Codex CLI |", amendment_text)
         original_routes = json.loads((c.original.root / "manifest.json").read_text())["routes"]
         self.assertEqual(set(original_routes), set(NORMATIVE_ROUTE_ROLES))
         self.assertEqual(set(NORMATIVE_NON_L1_ROLES), set(original_routes) - {"labeller_L1"})
         for role in NORMATIVE_NON_L1_ROLES:
-            self.assertEqual(manifest["routes"][role], original_routes[role])
+            expected = dict(original_routes[role])
+            if role == "editor":
+                self.assertEqual(original_routes[role]["effort"], "medium")
+                expected["effort"] = "max"
+            self.assertEqual(manifest["routes"][role], expected)
             self.assertEqual(manifest["routes"][role]["binary"], original_routes[role]["binary"])
         l1_changed = {"model_id", "effort", "transport", "credential_ref", "binary"}
         for key, value in original_routes["labeller_L1"].items():
@@ -657,6 +668,7 @@ class C2ContinuationTest(unittest.TestCase):
         self.assertEqual(new[0]["bin"], "codex")
         self.assertEqual(new[0]["attempt"], "en-01.labeller_L1.v.c2")
         self.assertEqual(new[0]["argv"][:4], ["exec", "-m", "gpt-6-luna", "-c"])
+        self.assertIn('model_reasoning_effort="max"', new[0]["argv"])
         self.assertIn('--sandbox', new[0]["argv"])
         self.assertNotIn(".author.", new[0]["attempt"])
         slots = {e["slot_key"]: e for e in c.child_ledger() if e["type"] == "slot"}
@@ -1364,14 +1376,19 @@ class C2ContinuationTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, "planned_reservation_over_pool")
         self.assertEqual(overflow.original.calls()[-1]["attempt"], "en-01.labeller_L1.v.c1")
 
-    # Claim: the C2 run gate rejects a token-preserving manifest route mutation and amendment-digest mutation
-    # through the real run entry point, before a decision or native process can be recorded.
-    def test_c2_refuses_route_and_amendment_drift(self) -> None:
-        c = C2Continuation(self.tmp / "route")
-        self.assertEqual(c.prepare().returncode, 0)
-        c.rebind_manifest(lambda m: m["routes"]["editor"].update({"effort": "low"}))
-        self.assertIn("c2_route_drift", c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0).stderr)
-        self.assertEqual(c.original.calls()[-1]["attempt"], "en-01.labeller_L1.v.c1")
+    # Claim: the C2 run gate rejects a hand-edited medium release route and amendment-digest mutation through
+    # the real run entry point, before a decision or native process can be recorded.
+    def test_c2_refuses_medium_release_route_and_amendment_drift(self) -> None:
+        for role in ("editor", "labeller_L1"):
+            with self.subTest(role=role):
+                c = C2Continuation(self.tmp / f"route-{role}")
+                self.assertEqual(c.prepare().returncode, 0)
+                before = len(c.original.calls())
+                c.rebind_manifest(lambda m, role=role: m["routes"][role].update({"effort": "medium"}))
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 0)
+                self.assertIn("c2_route_drift", out.stderr)
+                self.assertEqual(len(c.original.calls()), before)
+                self.assertEqual([e for e in c.child_ledger() if e["type"] == "decision"], [])
         a = C2Continuation(self.tmp / "amendment")
         self.assertEqual(a.prepare().returncode, 0)
         a.rebind_manifest(lambda m: m["amendment"].update({"sha256": "0" * 64}))

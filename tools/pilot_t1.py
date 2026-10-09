@@ -83,7 +83,7 @@ SELECTION_JSON = SPEC_DIR / "tranche-1-budget-selection.json"
 MUSE_JSON = SPEC_DIR / "muse-feasibility-amendment.json"
 SELECTION_SHA256 = "0a78e07592563ac56d56ad5b11fd43834d4cd6b60336c8b3ecbe89a6376bab87"
 C2_AMENDMENT = SPEC_DIR / "t1-c2-l1-amendment.md"
-C2_AMENDMENT_SHA256 = "7e25c93b861d4bf63c3310ad489a303d091bcb07761586b404060d03230bea08"
+C2_AMENDMENT_SHA256 = "16752b211b3075ada445da1a7948c159b7a8e6ce4689ea264452352122cbd0f1"
 OWNER_QUOTE = "ды херачь уже автономно и доделывай кор"
 LABEL_CLAIM = "model-agreement; not human-reference accuracy; pilot-ineligible for core qualification"
 POOLS = {"attempts": 100, "input_tokens": 500_000, "output_tokens": 200_000, "operator_seconds": 2 * 3600}
@@ -300,7 +300,11 @@ def freeze(root: Path, frozen: Path, provenance: Path) -> dict[str, Any]:
 CARRIED_OPERATOR_ESTIMATE_SECONDS = 600
 DECISION_MARKER = "CONTINUATION-DECISION"
 C2_DECISION_MARKER = "C2-CONTINUATION-DECISION"
-C2_L1_ROUTE = ("gpt-6-luna", "medium", "codex", "codex-chatgpt-login:~/.codex/auth.json")
+# C1 remains a pinned historical input with the accepted medium editor route.
+# C2 derives this owner-approved release route natively for both the governed
+# editor and the L1 Gemini-to-Codex substitution.
+C2_EDITOR_ROUTE = ("gpt-6-luna", "max", "codex", "codex-chatgpt-login:~/.codex/auth.json")
+C2_L1_ROUTE = C2_EDITOR_ROUTE
 
 
 def _file_sha(path: Path, code: str) -> str:
@@ -432,8 +436,9 @@ def load_c2_amendment() -> dict[str, str]:
         raise ContractError("c2_amendment_hash_mismatch", str(C2_AMENDMENT))
     text = data.decode("utf-8", "strict")
     required = (
-        "Status: **PROPOSED OFFLINE; NOT RELEASED.**",
-        "| `labeller_L1` | `gpt-6-luna` | `medium` | existing Codex CLI |",
+        "Status: **OWNER-APPROVED OFFLINE RELEASE; NO PROVIDER CALL.**",
+        "| `labeller_L1` | `gpt-6-luna` | `max` | existing Codex CLI |",
+        "| `editor` | `gpt-6-luna` / `max` | Codex CLI |",
         "`C2-CONTINUATION-DECISION <C2 manifest sha256>`",
         "No semantic qualification or accuracy conclusion may",
     )
@@ -483,16 +488,18 @@ def _historical_route_check(manifest: dict[str, Any], code: str = "parent_route_
 
 
 def _c2_routes(c1_manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Copy the accepted C1 routes and replace only L1 with the existing editor Codex envelope."""
+    """Derive the C2 max release while preserving the pinned C1 route evidence."""
 
     _historical_route_check(c1_manifest, "parent_route_incompatible")
     routes = {role: dict(route) for role, route in c1_manifest["routes"].items()}
-    editor = routes["editor"]
-    if (editor.get("model_id"), editor.get("effort"), editor.get("transport"), editor.get("credential_ref")) != C2_L1_ROUTE:
-        raise ContractError("c2_editor_route_incompatible", "the L1 substitution must reuse the accepted editor route")
+    historical_editor = routes["editor"]
     binary = resolve_binary("codex")
-    if binary != editor.get("binary"):
+    if binary != historical_editor.get("binary"):
         raise ContractError("transport_binary_changed", "editor/C2 L1 Codex binary")
+    editor = dict(historical_editor)
+    editor.update({"model_id": C2_EDITOR_ROUTE[0], "effort": C2_EDITOR_ROUTE[1],
+                   "transport": C2_EDITOR_ROUTE[2], "credential_ref": C2_EDITOR_ROUTE[3], "binary": binary})
+    routes["editor"] = editor
     l1 = dict(routes["labeller_L1"])
     l1.update({"model_id": C2_L1_ROUTE[0], "effort": C2_L1_ROUTE[1], "transport": C2_L1_ROUTE[2],
                "credential_ref": C2_L1_ROUTE[3], "binary": binary})
@@ -1463,7 +1470,7 @@ class Run:
             raise ContractError("c2_parent_changed_since_prepare", f"{link.get('c1_root')}: {error}") from None
         expected_routes = _c2_routes(found["c1_manifest"])
         if self.manifest.get("routes") != expected_routes:
-            raise ContractError("c2_route_drift", "only labeller_L1 may be amended")
+            raise ContractError("c2_route_drift", "only the governed max editor release and L1 substitution are allowed")
         expected_manifest, derived = _derive_c2_manifest(
             found, Path(link["c1_root"]), link["c1_manifest_sha256"], link["c1_ledger_sha256"],
             Path(link["original_root"]), link["original_manifest_sha256"], link["original_ledger_sha256"],
