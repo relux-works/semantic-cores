@@ -1,0 +1,223 @@
+{
+  "schema": "tranche-1-budget-selection/1",
+  "task": "TASK-261006-1ix0a8",
+  "date": "2026-10-06",
+  "authority": "selected-under-owner-budget-delegation-2026-10-06; NOT signed exact live permission; no calls executed",
+  "scope": {
+    "tranche": "T1",
+    "cells": [
+      "en-01",
+      "ru-05",
+      "en-11"
+    ],
+    "later_tranche_allocation": {
+      "T2": 0,
+      "T3": 0
+    }
+  },
+  "calls": {
+    "planned": 73,
+    "cap_incl_transport_retries": 100,
+    "retry_reserve": 27,
+    "transport_retries_per_call_max": 1
+  },
+  "token_budget": {
+    "input": 500000,
+    "billed_output_incl_reasoning": 200000,
+    "check": {
+      "input": 500000,
+      "output": 200000
+    }
+  },
+  "usd_cap_pretax": 10,
+  "usd_enforced_by_executor": false,
+  "discounts_assumed": [],
+  "roles": [
+    {
+      "role": "author",
+      "model_id": "claude-sonnet-5-5",
+      "effort": "medium",
+      "unit_calls": 3,
+      "fixed_calls": 0,
+      "planned_calls": 3,
+      "price_usd_per_mtok": {
+        "input": 2,
+        "output": 10
+      },
+      "planned_upper_cost_usd": 0.195,
+      "status": "selected",
+      "reservation": {
+        "input_tokens": 2500,
+        "visible_output_allowance": 3360,
+        "reasoning_allowance": 2640,
+        "billed_output_tokens_incl_reasoning": 6000
+      }
+    },
+    {
+      "role": "fact_inventory",
+      "model_id": "claude-sonnet-5-5",
+      "effort": "low",
+      "unit_calls": 6,
+      "fixed_calls": 0,
+      "planned_calls": 6,
+      "price_usd_per_mtok": {
+        "input": 2,
+        "output": 10
+      },
+      "planned_upper_cost_usd": 0.156,
+      "status": "selected",
+      "reservation": {
+        "input_tokens": 3000,
+        "visible_output_allowance": 1200,
+        "reasoning_allowance": 800,
+        "billed_output_tokens_incl_reasoning": 2000
+      }
+    },
+    {
+      "role": "preservation_auditor",
+      "model_id": "claude-sonnet-5-5",
+      "effort": "medium",
+      "unit_calls": 12,
+      "fixed_calls": 4,
+      "planned_calls": 16,
+      "price_usd_per_mtok": {
+        "input": 2,
+        "output": 10
+      },
+      "planned_upper_cost_usd": 0.704,
+      "status": "selected",
+      "reservation": {
+        "input_tokens": 7000,
+        "visible_output_allowance": 1600,
+        "reasoning_allowance": 1400,
+        "billed_output_tokens_incl_reasoning": 3000
+      }
+    },
+    {
+      "role": "oracle",
+      "model_id": "claude-opus-5-5",
+      "effort": "medium",
+      "unit_calls": 18,
+      "fixed_calls": 6,
+      "planned_calls": 24,
+      "price_usd_per_mtok": {
+        "input": 4,
+        "output": 20
+      },
+      "planned_upper_cost_usd": 1.056,
+      "status": "selected",
+      "reservation": {
+        "input_tokens": 3500,
+        "visible_output_allowance": 320,
+        "reasoning_allowance": 1180,
+        "billed_output_tokens_incl_reasoning": 1500
+      }
+    },
+    {
+      "role": "editor",
+      "model_id": "gpt-6-luna",
+      "effort": "medium",
+      "unit_calls": 12,
+      "fixed_calls": 0,
+      "planned_calls": 12,
+      "price_usd_per_mtok": {
+        "input": 0.1,
+        "output": 0.5
+      },
+      "planned_upper_cost_usd": 0.0228,
+      "status": "selected",
+      "reservation": {
+        "input_tokens": 4000,
+        "visible_output_allowance": 1680,
+        "reasoning_allowance": 1320,
+        "billed_output_tokens_incl_reasoning": 3000
+      }
+    },
+    {
+      "role": "L1",
+      "model_id": "gemini-3.5-flash",
+      "effort": null,
+      "unit_calls": 6,
+      "fixed_calls": 0,
+      "planned_calls": 6,
+      "price_usd_per_mtok": {
+        "input": 1.5,
+        "output": 9.0
+      },
+      "planned_upper_cost_usd": 0.1665,
+      "status": "selected",
+      "reservation": {
+        "input_tokens": 6500,
+        "visible_output_allowance": 600,
+        "reasoning_allowance": 1400,
+        "billed_output_tokens_incl_reasoning": 2000
+      }
+    },
+    {
+      "role": "L2",
+      "model_id": null,
+      "effort": null,
+      "unit_calls": 6,
+      "fixed_calls": 0,
+      "planned_calls": 6,
+      "price_usd_per_mtok": null,
+      "planned_upper_cost_usd": null,
+      "status": "blocked",
+      "reservation": {
+        "input_tokens": 6500,
+        "visible_output_allowance": 600,
+        "reasoning_allowance": 1400,
+        "billed_output_tokens_incl_reasoning": 2000
+      },
+      "access": "unknown/unverified (qwen not on primary PATH and no key in primary env; this does not prove absence)"
+    }
+  ],
+  "cost_upper_bound_usd": {
+    "known_roles_planned": 2.3003,
+    "remaining_pool_at_max_known_rate_4_20": 1.13,
+    "known_total_excl_L2": 3.4303,
+    "L2_planned_if_rate_le_4_20": 0.396,
+    "global_if_all_rates_le_4_20": 6.0,
+    "L2": "unknown -> money bound conditional; excludes worker/subscription/human costs"
+  },
+  "labor": {
+    "operator_stop_hours": 2,
+    "human_labor": "unknown; not assigned"
+  },
+  "stops_min_of": [
+    "calls>=100",
+    "input_tokens>=500000",
+    "output_tokens>=200000",
+    "usd>=10",
+    "operator_hours>=2",
+    "unknown_usage",
+    "truncated_output_counts_as_failed_attempt"
+  ],
+  "blockers": [
+    "L2 fourth-family access/price unknown/unverified (qwen not on primary PATH; not proof of absence; no new subscription)",
+    "credentials/billing route unverified",
+    "human labeller intake/roster absent",
+    "trusted live anchor/transport absent",
+    "owner exact live authorization absent",
+    "reasoning-metric ledger normalization (future scoped integration)"
+  ],
+  "audit_only_model_consensus": "recommended for human-audit triage only; agreement not accuracy; needs owner audit-only acknowledgment; does not waive four-family independence",
+  "live_ready": false,
+  "sources": {
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing (fetched 2026-10-06 by root)",
+    "openai_model": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+    "openai_tokens": "https://developers.openai.com/api/docs/guides/token-counting",
+    "gemini": "https://ai.google.dev/gemini-api/docs/pricing (Standard tier)"
+  },
+  "reservation_rule": "per-role reservation reserved before send against remaining global pool; prepared input > role input reservation => stop, no send; send only if reservation fits remaining input/output/USD pool; unused reservation released only after confirmed usage; unknown/lost usage => whole reservation consumed and further spend stops; truncated output = failed attempt",
+  "reservation_basis": "feasibility-pilot-v1.3.md \u00a77 T1 per-call high band (not the 105k-471k prepared-input total, which is a different base); reasoning allowance is a finite proposal for the chosen effort, not an observed or provider-guaranteed amount",
+  "allocation": {
+    "planned_input": 347500,
+    "planned_output": 174000,
+    "remaining_input_pool": 152500,
+    "remaining_output_pool": 26000,
+    "retries_guaranteed": false,
+    "retry_note": "27 is an attempt cap, not a promise; each retry reserves its role reservation from the remaining pool (e.g. 26000 output covers ~8 auditor or ~4 author retries)"
+  },
+  "estimates_vs_actuals": "all token and USD figures are reservations/upper bounds; no actual usage observed"
+}

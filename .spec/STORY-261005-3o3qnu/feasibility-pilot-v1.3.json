@@ -1,0 +1,175 @@
+{
+  "spec_id": "SC-DEVWRITER-FEASIBILITY-PILOT",
+  "version": "1.3",
+  "status": "proposal-pending-independent-review",
+  "supersedes_as_execution_proposal": {
+    "spec_id": "SC-DEVWRITER-STAGED-VALIDATION",
+    "version": "1.2",
+    "json_sha256": "b2b0355809c2beb7e71d886ac4c52109f6876f1b060b1c7c6fc51bc6dd8ed7f9",
+    "retained": true
+  },
+  "core": {
+    "name": "developer-writer",
+    "version": "v27",
+    "core_sha256": "3a9bbe4b2acf7c04ffd781a3969b923020b1e3aa2ba1b1e6444903408c9e18f4",
+    "taxonomy_sha256": "ad18e4befc188482aadfdf5821b4e5ec56724dc53458be3c524f57dc653c6fa8",
+    "source_commit": "076f020",
+    "evaluator_version": "2.3"
+  },
+  "live_calls_authorized": false,
+  "claim_scope": "measurement-feasibility",
+  "outcomes": [
+    "unknown",
+    "measurement-unreliable",
+    "inconclusive",
+    "measurement-feasible"
+  ],
+  "forbidden_claim_terms": [
+    "validated",
+    "core-effective",
+    "effect-practical",
+    "harm-excluded",
+    "confirmatory"
+  ],
+  "forbidden_statistics": [
+    "delta",
+    "bootstrap_ci",
+    "mcnemar_p",
+    "per_invariant_rate",
+    "harm_status"
+  ],
+  "languages": [
+    "en",
+    "ru"
+  ],
+  "invariant_count": 12,
+  "unit": {
+    "name": "twin-pair",
+    "texts": 2,
+    "conditions": [
+      "off",
+      "on"
+    ],
+    "editor_generations_per_condition": 1,
+    "calls": {
+      "author": 1,
+      "label_L1": 2,
+      "label_L2": 2,
+      "fact_inventory": 2,
+      "oracle_source": 2,
+      "editor": 4,
+      "oracle_output": 4,
+      "preservation_audit": 4
+    },
+    "human_items": {
+      "source_label_audit": 2,
+      "edited_output_label": 1
+    }
+  },
+  "oracle": {
+    "invariants_per_call": 1,
+    "scope": "target-invariant-only"
+  },
+  "inventory_sharing": "only-when-source-sha256-equal",
+  "multi_item_requests": "forbidden-for-labels-and-oracle",
+  "labeller_independence": {
+    "L1_L2_contexts": "isolated",
+    "L2_model_family": "different-from-L1",
+    "family_choice": "owner-decision-in-authorization-packet"
+  },
+  "fixed_blocks": {
+    "1": {
+      "oracle_repeat_source": 6,
+      "preservation_controls": 4
+    },
+    "2": {},
+    "3": {}
+  },
+  "ramp": {
+    "factor": 2,
+    "base_n": 3,
+    "rungs": [
+      3,
+      6,
+      12
+    ],
+    "max_rung": 3,
+    "tranche_caps": [
+      100,
+      138,
+      262
+    ],
+    "total_cap": 500,
+    "automatic_release": false
+  },
+  "transport_retries_per_call": 1,
+  "retry_bound": "tranche-cap-reserve",
+  "replacements_per_unit": 0,
+  "cell_schedule": {
+    "1": [
+      "en-01",
+      "ru-05",
+      "en-11"
+    ],
+    "2": [
+      "ru-02",
+      "en-03",
+      "ru-04",
+      "en-06",
+      "ru-07",
+      "en-08"
+    ],
+    "3": [
+      "ru-09",
+      "en-10",
+      "ru-12",
+      "ru-01",
+      "en-05",
+      "ru-11",
+      "en-02",
+      "ru-03",
+      "en-04",
+      "ru-06",
+      "en-07",
+      "ru-08"
+    ]
+  },
+  "advancement": {
+    "inputs": [
+      "evidence_invalid_rate",
+      "label_target_agreement_rate",
+      "ambiguous_rate",
+      "twin_valid_rate",
+      "complete_unit_rate",
+      "observed_tokens_per_unit",
+      "operator_minutes_per_unit",
+      "human_intake_valid",
+      "projected_next_tranche_calls",
+      "owner_release_record"
+    ],
+    "evidence_invalid_rate_max": "1/10",
+    "label_target_agreement_rate_min": "3/4",
+    "ambiguous_rate_max": "1/4",
+    "twin_valid_units_min_per_tranche": {
+      "1": "3/3",
+      "2": "5/6",
+      "3": "9/12"
+    },
+    "complete_units_min_per_tranche": {
+      "1": "3/3",
+      "2": "5/6",
+      "3": "9/12"
+    },
+    "observed_tokens_per_unit_max_factor_of_high_estimate": "3/2",
+    "preservation_controls_detected": "all",
+    "rate_semantics": "exact-fraction-of-integer-counts"
+  },
+  "unreliable_triggers": {
+    "evidence_invalid_rate_gt": "1/4",
+    "label_target_agreement_rate_lt": "1/2",
+    "preservation_control_missed": true,
+    "fail_closed_parser_bypass": true
+  },
+  "pilot_texts_future_holdout_eligible": false,
+  "sealing_required": false
+}
