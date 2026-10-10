@@ -9,6 +9,7 @@ real owner decision (the offline gate checks only distinctness and binding) or a
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import tempfile
@@ -128,6 +129,20 @@ def _set_codex_final(c: C2Continuation, key: str, text: str) -> None:
     """Mutate only the persisted Codex final while retaining its numeric native envelope."""
 
     (c.child / "native" / key.replace("/", ".") / "last_message.txt").write_text(text)
+
+
+def _install_codex_usage(c: C2Continuation, input_tokens: int, output_tokens: int) -> None:
+    """Make the temporary Codex fake emit a chosen known charge without changing the shared fixture."""
+
+    binary = c.original.bin / "codex"
+    source = binary.read_text("utf-8")
+    marker = '"input_tokens": tokens, "output_tokens": 40,'
+    replacement = (f'"input_tokens": {input_tokens}, "output_tokens": {output_tokens},')
+    if marker not in source:
+        raise AssertionError("the temporary fake Codex fixture shape changed")
+    binary.write_text(source.replace(marker, replacement, 1).replace(
+        '"reasoning_output_tokens": 10', '"reasoning_output_tokens": 0', 1), "utf-8")
+    binary.chmod(0o755)
 
 
 def _append_synthetic_execution(lines: list[dict], seconds: int = 1, status: str = "completed") -> None:
@@ -679,6 +694,231 @@ class C2ContinuationTest(unittest.TestCase):
         self.assertEqual(reserve[0]["retry_of"], "en-01.labeller_L1.v.c1")
         self.assertEqual(reserve[0]["route"]["transport"], "codex")
         self.assertEqual(json.loads(out.stdout)["attempts"], 4)
+
+    # Claim: the public C2 run entry records a known charge before refusing its cumulative pool overrun;
+    # the refusal is same-invocation, the ledger remains hash-valid, and a resume dispatches nothing.
+    def test_c2_public_entry_fails_closed_after_known_charge_over_reservation(self) -> None:
+        for field in ("input_tokens", "output_tokens"):
+            with self.subTest(field=field):
+                c = C2Continuation(self.tmp / f"live-overreservation-{field}")
+                carried = t1.tally(c.c1.child_ledger())
+                amount = t1.C2_POOLS[field] - carried[field] + 1
+                usage = {"input_tokens": 1, "output_tokens": 1}
+                usage[field] = amount
+                _install_codex_usage(c, **usage)
+                self.assertEqual(c.prepare().returncode, 0)
+                manifest = json.loads((c.child / "manifest.json").read_text())
+                key = "en-01/labeller_L1/v"
+                self.assertGreater(amount, manifest["slot_reservations"][key][field])
+                before_calls = len(c.original.calls())
+
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("c2_cumulative_pool_exhausted", out.stderr)
+                self.assertIn(f"{field}: {t1.C2_POOLS[field] + 1} > {t1.C2_POOLS[field]}", out.stderr)
+                self.assertEqual(out.stdout, "")
+                self.assertEqual(len(c.original.calls()), before_calls + 1)
+                entries = c.child_ledger()
+                result = next(entry for entry in entries if entry.get("type") == "result")
+                self.assertEqual(result["outcome"], "ok")
+                self.assertEqual(result["usage"][field], amount)
+                self.assertEqual(t1.tally(entries)[field], t1.C2_POOLS[field] + 1)
+                self.assertEqual(entries[-1]["type"], "execution")
+                self.assertEqual(entries[-1]["status"], "stopped")
+                t1.Ledger(c.child, c.child_sha())  # the completed charge and refusal remain hash-chained
+
+                resumed = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+                self.assertNotEqual(resumed.returncode, 0)
+                self.assertIn("c2_cumulative_pool_exhausted", resumed.stderr)
+                self.assertEqual(resumed.stdout, "")
+                self.assertEqual(len(c.original.calls()), before_calls + 1)
+
+    # Claim: the public C2 run entry accepts a known native charge exactly at each hard token pool boundary;
+    # the fake Codex is the only transport and the report carries the exact cumulative total.
+    def test_c2_public_entry_accepts_exact_known_charge_boundaries(self) -> None:
+        for field in ("input_tokens", "output_tokens"):
+            with self.subTest(field=field):
+                c = C2Continuation(self.tmp / f"live-exact-{field}")
+                carried = t1.tally(c.c1.child_ledger())
+                amount = t1.C2_POOLS[field] - carried[field]
+                usage = {"input_tokens": 1, "output_tokens": 1}
+                usage[field] = amount
+                _install_codex_usage(c, **usage)
+                self.assertEqual(c.prepare().returncode, 0)
+                manifest = json.loads((c.child / "manifest.json").read_text())
+                key = "en-01/labeller_L1/v"
+                self.assertGreater(amount, manifest["slot_reservations"][key][field])
+                before_calls = len(c.original.calls())
+
+                out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+
+                self.assertEqual(out.returncode, 0, out.stderr)
+                report = json.loads(out.stdout)
+                report_field = {"input_tokens": "input_tokens_charged",
+                                "output_tokens": "output_tokens_charged"}[field]
+                self.assertEqual(report[report_field], t1.C2_POOLS[field])
+                self.assertEqual(t1.tally(c.child_ledger())[field], t1.C2_POOLS[field])
+                self.assertEqual(len(c.original.calls()), before_calls + 1)
+                result = next(entry for entry in c.child_ledger() if entry.get("type") == "result")
+                self.assertEqual(result["usage"][field], amount)
+
+    # Claim: an exact attempts boundary is accepted after a real C2 dispatch, while the next capacity unit is
+    # still unavailable; synthetic prior entries only pre-charge the isolated ledger and never call a provider.
+    def test_c2_public_entry_accepts_exact_attempt_boundary(self) -> None:
+        c = C2Continuation(self.tmp / "live-exact-attempts")
+        self.assertEqual(c.prepare().returncode, 0)
+        manifest = json.loads((c.child / "manifest.json").read_text())
+        imported = {entry["slot_key"] for entry in c.child_ledger() if entry["type"] == "slot"}
+        live_key = "en-01/labeller_L1/v"
+        keys = [f"{cell}/{role}/{slot}" for cell, role, slot in manifest["slots"]
+                if f"{cell}/{role}/{slot}" not in imported and f"{cell}/{role}/{slot}" != live_key
+                and manifest["routes"][role]["transport"] != "rwh"]
+        carried = t1.tally(c.child_ledger())
+        local_attempts = t1.C2_POOLS["attempts"] - carried["attempts"] - 1
+        full_pairs, single = divmod(local_attempts, 2)
+        self.assertGreaterEqual(len(keys), full_pairs + bool(single))
+        chains = {key: 2 for key in keys[:full_pairs]}
+        if single:
+            chains[keys[full_pairs]] = 1
+        _append_c2_tail(c, chains)
+        self.assertEqual(t1.tally(c.child_ledger())["attempts"], t1.C2_POOLS["attempts"] - 1)
+        before_calls = len(c.original.calls())
+
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout)["attempts"], t1.C2_POOLS["attempts"])
+        self.assertEqual(t1.tally(c.child_ledger())["attempts"], t1.C2_POOLS["attempts"])
+        self.assertEqual(len(c.original.calls()), before_calls + 1)
+
+    # Claim: the public C2 run entry refuses a known over-cap transport failure before reserving its retry,
+    # records a terminal failed slot and exact refusal, and reopens the same refusal without another call.
+    def test_c2_public_entry_fails_closed_before_retry_after_known_failed_overcap(self) -> None:
+        c = C2Continuation(self.tmp / "live-failed-overcap", child_mode="codex-fail")
+        self.assertEqual(c.prepare().returncode, 0)
+
+        # Finish the inherited failed L1 slot so the next L1 slot is a fresh C2 attempt with no retry_of.
+        failed_key = "en-01/labeller_L1/v"
+        _append_c2_tail(c, {failed_key: 1})
+        carried = t1.tally(c.child_ledger())
+        amount = t1.C2_POOLS["input_tokens"] - carried["input_tokens"] + 1
+        _install_codex_usage(c, input_tokens=amount, output_tokens=1)
+        before_calls = len(c.original.calls())
+
+        out = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(out.stderr.strip(),
+                         f"REFUSE c2_cumulative_pool_exhausted: input_tokens: {t1.C2_POOLS['input_tokens'] + 1} "
+                         f"> {t1.C2_POOLS['input_tokens']}")
+        self.assertEqual(out.stdout, "")
+        new_calls = c.original.calls()[before_calls:]
+        self.assertEqual([call["attempt"] for call in new_calls], ["en-01.labeller_L1.t"])
+        entries = c.child_ledger()
+        result = next(entry for entry in entries
+                      if entry.get("type") == "result" and entry.get("attempt") == "en-01.labeller_L1.t")
+        self.assertEqual(result["outcome"], "transport_failure")
+        self.assertTrue(result["usage"]["known"])
+        self.assertEqual(result["usage"]["input_tokens"], amount)
+        slot = next(entry for entry in entries
+                     if entry.get("type") == "slot" and entry.get("slot_key") == "en-01/labeller_L1/t")
+        self.assertEqual((slot["status"], slot["code"], slot["final"]),
+                         ("invalid", "transport_failure", "en-01.labeller_L1.t"))
+        stop = next(entry for entry in entries if entry["type"] == "stop")
+        self.assertEqual(stop["code"], "c2_cumulative_pool_exhausted")
+        session = next(entry for entry in reversed(entries) if entry["type"] == "session")
+        execution = next(entry for entry in reversed(entries) if entry["type"] == "execution")
+        self.assertEqual(execution["status"], "stopped")
+        self.assertLess(stop["seq"], session["seq"])
+        self.assertEqual(execution["end_seq"], session["seq"])
+        self.assertEqual(t1.tally(entries)["input_tokens"], t1.C2_POOLS["input_tokens"] + 1)
+        t1.Ledger(c.child, c.child_sha())
+
+        resumed = c.run_child("--c2-decision", c.decide(), "--max-dispatch", 1)
+
+        self.assertNotEqual(resumed.returncode, 0)
+        self.assertEqual(resumed.stderr.strip(), out.stderr.strip())
+        self.assertEqual(resumed.stdout, "")
+        self.assertEqual(len(c.original.calls()), before_calls + 1)
+
+    # Claim: operator seconds are validated after the session charge is appended, so exact capacity succeeds
+    # and one extra recorded second refuses in the same Run.execute invocation with no provider call.
+    def test_c2_run_enforces_operator_seconds_after_session(self) -> None:
+        for over in (False, True):
+            with self.subTest(over=over):
+                c = C2Continuation(self.tmp / f"operator-boundary-{'over' if over else 'exact'}")
+                self.assertEqual(c.prepare().returncode, 0)
+                carried = t1.tally(c.child_ledger())
+                prior_seconds = t1.C2_POOLS["operator_seconds"] - carried["operator_seconds"] - 1
+                _append_c2_tail(c, {}, session_seconds=prior_seconds)
+                decision = c.decide()
+                before_calls = len(c.original.calls())
+                with mock.patch.dict(os.environ, c.original.env, clear=False), \
+                        mock.patch.object(t1.time, "monotonic",
+                                          side_effect=(100.0, 101.0 if over else 100.0)):
+                    run = t1.Run(c.child, FROZEN, c.child_sha(), c.original.provenance, decision, "c2")
+                    if over:
+                        with self.assertRaises(t1.ContractError) as caught:
+                            run.execute(0)
+                        self.assertEqual(caught.exception.code, "c2_cumulative_pool_exhausted")
+                        self.assertIn("operator_seconds: 7201 > 7200", str(caught.exception))
+                    else:
+                        report = run.execute(0)
+                        self.assertEqual(report["operator_seconds"], t1.C2_POOLS["operator_seconds"])
+                self.assertEqual(len(c.original.calls()), before_calls)
+                self.assertEqual(t1.tally(c.child_ledger())["operator_seconds"],
+                                 t1.C2_POOLS["operator_seconds"] + int(over))
+                t1.Ledger(c.child, c.child_sha())
+
+    # Claim: the public C2 entry binds a post-session operator-cap refusal inside its execution span, so the
+    # next resume reports the persisted budget stop and dispatches no additional fake provider call.
+    def test_c2_public_entry_operator_overrun_resume_refuses_budget_without_dispatch(self) -> None:
+        c = C2Continuation(self.tmp / "operator-public-resume")
+        self.assertEqual(c.prepare().returncode, 0)
+        carried = t1.tally(c.c1.child_ledger())
+        _append_c2_tail(c, {}, session_seconds=t1.C2_POOLS["operator_seconds"] - carried["operator_seconds"] - 2)
+        decision = c.decide()
+        before_calls = len(c.original.calls())
+        args = [
+            "run", "--root", c.child, "--frozen", FROZEN,
+            "--owner-provenance", c.original.provenance, "--manifest-sha256", c.child_sha(),
+            "--c2-decision", decision, "--max-dispatch", 1,
+        ]
+
+        # The direct main() invocation is the public CLI entry; the fake Codex emits known native usage.
+        with mock.patch.dict(os.environ, c.env, clear=False), \
+                mock.patch.object(t1.time, "monotonic",
+                                  side_effect=(100.0, 100.0, 100.0, 100.0, 102.0)), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as first_stderr:
+            first = t1.main([str(value) for value in args])
+
+        self.assertEqual(first, 1)
+        self.assertEqual(first_stderr.getvalue().strip(),
+                         "REFUSE c2_cumulative_pool_exhausted: operator_seconds: 7201 > 7200")
+        entries = c.child_ledger()
+        stop = next(entry for entry in reversed(entries) if entry["type"] == "stop")
+        self.assertEqual(stop["code"], "c2_cumulative_pool_exhausted")
+        result = next(entry for entry in entries if entry.get("type") == "result"
+                      and entry.get("attempt", "").endswith(".c2"))
+        self.assertTrue(result["usage"]["known"])
+        session = next(entry for entry in reversed(entries) if entry["type"] == "session")
+        execution = next(entry for entry in reversed(entries) if entry["type"] == "execution")
+        self.assertEqual(execution["status"], "stopped")
+        self.assertEqual(execution["session_seq"], session["seq"])
+        self.assertEqual(execution["end_seq"], stop["seq"])
+        self.assertGreater(t1.tally(entries)["operator_seconds"], t1.C2_POOLS["operator_seconds"])
+        self.assertEqual(len(c.original.calls()), before_calls + 1)
+        t1.Ledger(c.child, c.child_sha())
+
+        resumed = c.run_child("--c2-decision", decision, "--max-dispatch", 1)
+
+        self.assertNotEqual(resumed.returncode, 0)
+        self.assertEqual(resumed.stderr.strip(),
+                         "REFUSE c2_cumulative_pool_exhausted: operator_seconds: 7201 > 7200")
+        self.assertNotIn("c2_session_completeness", resumed.stderr)
+        self.assertEqual(resumed.stdout, "")
+        self.assertEqual(len(c.original.calls()), before_calls + 1)
 
     def test_c2_fresh_codex_empty_and_whitespace_finals_are_transport_failures(self) -> None:
         """A zero-exit Codex envelope needs a non-blank final before fresh slot admission."""

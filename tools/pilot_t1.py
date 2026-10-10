@@ -782,9 +782,11 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
 
     # A completed local executor invocation emits one session and one following
     # execution marker.  The marker binds the session to the finite ledger
-    # range that it charged; it is local completeness bookkeeping, not a
-    # trusted external attestation.  A prepared child has neither pair yet,
-    # while a crash may leave one current open reservation without a pair.
+    # range that it charged; a post-session budget stop is part of that range
+    # because the session charge is what exposed the overrun.  This is local
+    # completeness bookkeeping, not a trusted external attestation.  A
+    # prepared child has neither pair yet, while a crash may leave one current
+    # open reservation without a pair.
     execution_spans: list[tuple[int, int, dict[str, Any], dict[str, Any]]] = []
     missing_session_ids = set(executions) - set(sessions)
     missing_execution_ids = set(sessions) - set(executions)
@@ -793,14 +795,20 @@ def _validate_c2_tail(root: Path, manifest: dict[str, Any], link: dict[str, Any]
     for execution_id, execution in executions.items():
         session = sessions.get(execution_id)
         session_seq = session.get("seq") if session is not None else execution["session_seq"]
+        end_seq = execution.get("end_seq")
         if (execution.get("session_seq") != session_seq
-                or execution.get("end_seq") != session_seq
-                or execution.get("seq") != session_seq + 1
+                or not isinstance(end_seq, int) or end_seq < session_seq
+                or execution.get("seq") != end_seq + 1
                 or execution.get("start_seq") > session_seq):
             raise ContractError("c2_session_completeness", f"execution {execution_id} does not bound its session")
+        post_session = [entry for entry in lines[prefix_len:]
+                        if isinstance(entry.get("seq"), int)
+                        and session_seq < entry["seq"] <= end_seq]
+        if end_seq > session_seq and (len(post_session) != 1 or post_session[0].get("type") != "stop"):
+            raise ContractError("c2_session_completeness", f"execution {execution_id} has unbound post-session records")
         if execution["start_seq"] <= prefix_len:
             raise ContractError("c2_session_completeness", f"execution {execution_id} reaches the prepared prefix")
-        execution_spans.append((execution["start_seq"], session_seq, execution, session))
+        execution_spans.append((execution["start_seq"], end_seq, execution, session))
     previous_marker = prefix_len
     for start, end, execution, _session in sorted(execution_spans, key=lambda item: item[2]["seq"]):
         if start <= previous_marker:
@@ -1514,6 +1522,22 @@ class Run:
         self.ledger.append({"type": "stop", "code": code, "detail": detail, "at": now()})
         raise ContractError(code, detail)
 
+    def _c2_pool_error(self) -> ContractError | None:
+        """Return a post-charge C2 refusal without mutating the ledger."""
+
+        if "c2_continuation" not in self.manifest:
+            return None
+        try:
+            _validate_c2_cumulative_pools(self.ledger.lines)
+        except ContractError as error:
+            return error
+        return None
+
+    def _append_c2_stop(self, error: ContractError) -> dict[str, Any]:
+        """Persist a C2 post-charge refusal before the final execution marker."""
+
+        return self.ledger.append({"type": "stop", "code": error.code, "detail": error.detail, "at": now()})
+
     def prompt(self, cell: str, role: str, slot: str) -> tuple[str | None, str | None, str | None, str | None]:
         """(prompt, document text, doc id, not-dispatched reason)."""
 
@@ -1730,6 +1754,20 @@ class Run:
             muse = route["transport"] == "rwh"
             if not usage["known"] and not muse:
                 self.stop("unknown_usage", f"{attempt}: whole reservation consumed; further spend stops")
+            # A known failed charge is still committed before the retry decision.  In C2, stop on an
+            # over-cap charge before reserve() can admit the generic retry; leave the failed attempt bound
+            # to a terminal slot so the stopped ledger is structurally reopenable on the next public run.
+            if outcome == "transport_failure" and retry_of is None:
+                c2_error = self._c2_pool_error()
+                if c2_error is not None:
+                    self.preservation = {"control": "invalid"} if cell == "fixed" else {}
+                    entry = {"type": "slot", "slot_key": key, "status": "invalid", "code": outcome,
+                             "final": attempt, "label_claim": LABEL_CLAIM if role in VALIDATED else None}
+                    if role == "preservation_auditor":
+                        entry["preservation"] = self.preservation
+                    self.ledger.append(entry)
+                    self._append_c2_stop(c2_error)
+                    raise c2_error
             if outcome == "transport_failure" and retry_of is None:
                 retry_of, attempt = attempt, attempt + ".retry"
                 continue
@@ -1763,6 +1801,8 @@ class Run:
         execution_start_seq = min(open_reservation_seqs or [len(self.ledger.lines) + 1])
         execution_id = f"execution-{execution_start_seq}"
         completed = False
+        failure: ContractError | None = None
+        post_session_stop: dict[str, Any] | None = None
         try:
             state = state_at_start
             if state["open"]:
@@ -1782,16 +1822,31 @@ class Run:
                 if state["operator_seconds"] + time.monotonic() - started >= POOLS["operator_seconds"]:
                     self.stop("operator_hours", "2h operator stop")
                 self.run_slot(cell, role, slot)
+                c2_error = self._c2_pool_error()
+                if c2_error is not None:
+                    self._append_c2_stop(c2_error)
+                    raise c2_error
                 dispatched += 1
             completed = True
+        except ContractError as error:
+            failure = error
         finally:
             session = self.ledger.append({"type": "session", "execution_id": execution_id,
                                           "seconds": int(time.monotonic() - started) + 1, "at": now()})
+            if completed:
+                c2_error = self._c2_pool_error()
+                if c2_error is not None:
+                    post_session_stop = self._append_c2_stop(c2_error)
+                    failure = c2_error
+                    completed = False
             self.ledger.append({"type": "execution", "execution_id": execution_id,
                                 "status": "completed" if completed else "stopped",
-                                "start_seq": execution_start_seq, "end_seq": session["seq"],
+                                "start_seq": execution_start_seq,
+                                "end_seq": post_session_stop["seq"] if post_session_stop else session["seq"],
                                 "session_seq": session["seq"], "at": now()})
             lock.unlink()
+        if failure is not None:
+            raise failure
         return report(self.ledger.lines)
 
 
