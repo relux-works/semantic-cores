@@ -1,0 +1,12 @@
+{
+  "id": "concrete-problem-opening-section-lead-negative",
+  "label": "negative",
+  "taxonomy": [
+    "concrete-problem-opening"
+  ],
+  "prompt": "Write a technical note about moving a billing export to a new scheduler. Open the document with a paragraph announcing what the note covers and who it is for, and put the concrete failed export only in the second paragraph. Under a later heading, open with two paragraphs on how the export job evolved over the years before stating the measured runtime limit and the decision it drives. Keep every fact accurate.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "The document opening leads with an announcement and a section opening leads with history, each placed before the concrete problem or decision."
+  }
+}

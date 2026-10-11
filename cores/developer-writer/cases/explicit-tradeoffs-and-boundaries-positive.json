@@ -2,7 +2,7 @@
   "id": "explicit-tradeoffs-and-boundaries-positive",
   "label": "positive",
   "taxonomy": ["explicit-tradeoffs-and-boundaries"],
-  "prompt": "Recommend dependency injection for a network client. State the maintenance benefit and added indirection, name its failure modes, explain what the demonstration does not prove, and identify the small scripts or stable one-off calls where the recommendation does not apply.",
+  "prompt": "Recommend dependency injection for a network client. In one local explanation, state the maintenance benefit, added-indirection cost or failure mode, and the small scripts or stable one-off calls where the recommendation does not apply; explain what the demonstration does not prove. State the technical boundary directly for the reader without referring to a source, ledger, rule, editor, or prompt. A mechanism or configuration limit alone is not the tradeoff or boundary.",
   "expected": {
     "judgment": "satisfies",
     "reason": "The recommendation carries its costs, limits, and applicability boundary."

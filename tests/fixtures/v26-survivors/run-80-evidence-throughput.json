@@ -1,0 +1,36 @@
+{
+  "id": "run-80-evidence-throughput",
+  "source_run": "run-80",
+  "output_sha256": "6fe3bd5beb2eb422819227bc8dc9265dd9c22e177f22375206d54dc4906702f3",
+  "invariant": "claim-adjacent-evidence",
+  "v26_verdict": "survivor",
+  "violation": "the operating-point claim points to the validation section for the replay instead of stating it",
+  "paragraphs": [
+    {
+      "role": {
+        "kind": "heading"
+      },
+      "text": "## Queue and operator flow"
+    },
+    {
+      "role": {
+        "kind": "claim",
+        "claim": "throughput-90",
+        "pointer": true
+      },
+      "text": "The board can process 90 accepted call updates per minute in the staging replay described in the validation section. At that operating point, keep one active queue per dispatch desk, sort calls by priority and then by time received, and assign each call to a named operator before sending it to a station."
+    },
+    {
+      "role": {
+        "kind": "other"
+      },
+      "text": "A call remains in the active queue until a dispatcher records a crew assignment or a documented reason for holding it. If two operators open the same call, the board should retain the first saved assignment and show the other operator who owns the record."
+    },
+    {
+      "role": {
+        "kind": "other"
+      },
+      "text": "The station view should display the assigned crew, destination, and latest radio acknowledgment together. This lets a dispatcher verify a transfer without opening a second screen, while keeping the event history available for later review."
+    }
+  ]
+}

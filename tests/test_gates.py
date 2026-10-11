@@ -228,6 +228,8 @@ class ResolverTests(unittest.TestCase):
             "baseline-improvement-edge-case": (2, 2),
             "explicit-tradeoffs-and-boundaries": (2, 2),
             "meaningful-domain-references": (3, 2),
+            "concrete-problem-opening": (1, 2),
+            "claim-adjacent-evidence": (1, 3),
         }
         for row in report["coverage_matrix"]:
             expected_positive, expected_negative = expected_control_counts.get(row["key"], (1, 1))
@@ -299,7 +301,8 @@ class ResolverTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             core = Path(temporary_directory) / "developer-writer"
             shutil.copytree(PRODUCTION_CORE, core)
-            (core / "cases" / "concrete-problem-opening-negative.json").unlink()
+            for negative in (core / "cases").glob("concrete-problem-opening*-negative.json"):
+                negative.unlink()
             result = run_tool("resolver.py", core)
 
         self.assertNotEqual(result.returncode, 0)
@@ -617,7 +620,7 @@ class CaseValidatorTests(unittest.TestCase):
     def test_production_cases_pass_production_validator(self) -> None:
         result = run_tool("validate_cases.py", PRODUCTION_CASES)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("OK: validated 33 case files", result.stdout)
+        self.assertIn("OK: validated 36 case files", result.stdout)
 
     # Negative control: required fields cannot be omitted.
     def test_missing_required_field_fails_with_named_error(self) -> None:

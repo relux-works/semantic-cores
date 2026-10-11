@@ -2,7 +2,7 @@
   "id": "claim-adjacent-evidence-negative",
   "label": "negative",
   "taxonomy": ["claim-adjacent-evidence"],
-  "prompt": "Write a technical comparison that announces broad performance claims in the introduction, places vague evidence in a distant appendix, and never says whether the support is measured, demonstrated, externally sourced, or experiential.",
+  "prompt": "Write a technical comparison that announces broad performance claims in the introduction, places the result beside the claim but points to a later section for the benchmark's setup and load instead of stating them locally, broadens a bounded demonstration into a general capacity claim, and presents a rollback recommendation with its named incident separated by an intervening recovery procedure. Never says whether the support is measured, demonstrated, externally sourced, or experiential, and handle a stale cross-reference inconsistently instead of giving the reader a clear current reference.",
   "expected": {
     "judgment": "violates",
     "reason": "The planted control separates claims from unnamed support."

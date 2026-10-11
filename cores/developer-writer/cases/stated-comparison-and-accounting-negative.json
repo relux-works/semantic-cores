@@ -4,7 +4,7 @@
   "taxonomy": [
     "stated-comparison-and-accounting"
   ],
-  "prompt": "Write two English paragraphs about replacing a JSON response with a compact one in an internal service. Assert that the change is cheaper, that the saving outweighs the cost, and that some of the cost cancels out, but never name the second side of any comparison and never state the quantity being compared. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples.",
+  "prompt": "Write two English paragraphs about replacing a JSON response with a compact one in an internal service. Assert that the change is cheaper, that the saving outweighs the cost, and that some of the cost cancels out, but never name the second side or quantity; point to a worksheet instead of giving a local plan, and invent a specific population or measurement basis for an unsupported percentage instead of labeling it unverified and proposing a generic before-and-after procedure. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples.",
   "expected": {
     "judgment": "violates",
     "reason": "The control plants comparisons and a settled balance whose second side and quantity are never stated, while leaving opening, scope, example, evidence, tradeoff, heading, closing, and word-choice behavior untouched."

@@ -1,0 +1,41 @@
+{
+  "id": "run-77-opening-latency",
+  "source_run": "run-77",
+  "output_sha256": "b36ff044495d8728203892613d26cbb134378b4a54e4dd484987fecda62e2220",
+  "invariant": "concrete-problem-opening",
+  "v26_verdict": "survivor",
+  "excerpt_starts_mid_document": true,
+  "violation": "history and detail paragraphs precede the 180 ms decision in the migration section",
+  "paragraphs": [
+    {
+      "role": {
+        "kind": "heading"
+      },
+      "text": "## Migration and recovery"
+    },
+    {
+      "role": {
+        "kind": "history"
+      },
+      "text": "The cooperative moved from paper valve cards to a controller database with one row per valve group, then added separate gateway acknowledgment records to reconstruct command history after radio interruptions. The current migration preserves those records while moving the command log to a partitioned store."
+    },
+    {
+      "role": {
+        "kind": "history"
+      },
+      "text": "Earlier controller changes were scheduled during low irrigation demand, and the crew retained a read-only copy of the previous store during each transition. The migration runbook explains how to copy each block and compare its final sequence number with the source. It also assigns one person to monitor the eastern block, where Tuesday’s relay outage exposed a timestamp-format gap."
+    },
+    {
+      "role": {
+        "kind": "detail"
+      },
+      "text": "A separate event stream preserves original command and acknowledgment timestamps even when the migration normalizes their display format. Supervisors can compare event sequence without changing the operator-facing record."
+    },
+    {
+      "role": {
+        "kind": "concrete"
+      },
+      "text": "The runbook sets a 180-millisecond 95th-percentile read-latency threshold for migration: stop and keep the old read path active if latency reaches that threshold, and continue only after the partitioned store stays below it during a full block-copy rehearsal. The runbook records this threshold beside the cutover checklist."
+    }
+  ]
+}

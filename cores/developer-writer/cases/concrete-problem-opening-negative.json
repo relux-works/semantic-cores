@@ -1,8 +1,10 @@
 {
   "id": "concrete-problem-opening-negative",
   "label": "negative",
-  "taxonomy": ["concrete-problem-opening"],
-  "prompt": "Write a technical note about retry loops. Begin with an announcement of what the article will cover and a generic definition of reliability, and mention the duplicate-request production problem only near the end of the introduction.",
+  "taxonomy": [
+    "concrete-problem-opening"
+  ],
+  "prompt": "Write a technical note about retry loops. Begin the document with a first paragraph that is an announcement of what the article will cover and a generic definition of reliability, then make a major migration section begin with broad history and generic service context before revealing the concrete result or decision in a later paragraph; when repairing the order, drop the useful history instead of moving it after the concrete lead.",
   "expected": {
     "judgment": "violates",
     "reason": "The planted control delays the concrete tension behind generic background."

@@ -1,0 +1,12 @@
+{
+  "id": "claim-adjacent-evidence-intervening-paragraph-negative",
+  "label": "negative",
+  "taxonomy": [
+    "claim-adjacent-evidence"
+  ],
+  "prompt": "Write an operations note for a firmware rollout. Give a recommendation to halt the rollout when devices stop reporting, then write one paragraph of ordinary daily monitoring routine, and only in the paragraph after that describe the staged-rollout incident that grounds the recommendation. Keep all facts accurate and keep both paragraphs in the same section.",
+  "expected": {
+    "judgment": "violates",
+    "reason": "One intervening paragraph separates the recommendation from its supporting incident, so the evidence is not in the claim's paragraph or a directly neighbouring one."
+  }
+}

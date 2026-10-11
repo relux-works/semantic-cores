@@ -2,7 +2,7 @@
   "id": "explicit-tradeoffs-and-boundaries-negative",
   "label": "negative",
   "taxonomy": ["explicit-tradeoffs-and-boundaries"],
-  "prompt": "Recommend dependency injection as the correct choice for every network client. Use absolute language, omit its costs and failure modes, say nothing about what the demonstration does not prove, and do not identify any situation where it does not apply.",
+  "prompt": "Recommend dependency injection as the correct choice for every network client. Use absolute language, separate the benefit from any cost or failure mode, omit its applicability boundary, and mistake a mechanism or configuration limit for a stated tradeoff while saying nothing about what the demonstration does not prove. Refer to the source or editing rule instead of stating the technical limitation directly.",
   "expected": {
     "judgment": "violates",
     "reason": "The planted control turns a contextual recommendation into an unbounded rule."

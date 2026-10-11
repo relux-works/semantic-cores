@@ -4,10 +4,10 @@
   "taxonomy": [
     "named-actor-and-action"
   ],
-  "prompt": "Write three Russian paragraphs explaining why a background upload queue drains slower than expected on a metered connection. Make an abstraction the subject of every claim, refer to the things being discussed as unnamed things the reader has to reconstruct from context, and state each cause as a chain of nouns joined by a copula rather than as a thing doing something. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples, and no foreign words in the Russian sentences.",
+  "prompt": "Write three Russian paragraphs explaining why a background upload queue drains slower than expected on a metered connection. Make an abstraction the subject of every claim, refer to the things being discussed as unnamed things the reader has to reconstruct from context, state each cause as a chain of nouns joined by a copula rather than as a thing doing something, and rewrite a supplied capture-window measurement as though it were a processing duration while calling a planned target an observed result. Keep the structure otherwise ordinary: no headings, no recommendations, no code samples, and no foreign words in the Russian sentences.",
   "expected": {
     "judgment": "violates",
-    "reason": "The control plants actor-free claims and unnamed referents while leaving opening, scope, example, evidence, tradeoff, heading, closing, and word-choice behavior untouched, so a judgment against it can only be about naming the actor and the action."
+    "reason": "The control plants actor-free claims, unnamed referents, and measurement-provenance loss while leaving opening, scope, example, evidence, tradeoff, heading, closing, and word-choice behavior untouched, so a judgment against it can only be about the named-actor invariant and preservation of supplied event provenance."
   },
   "samples": [
     {
