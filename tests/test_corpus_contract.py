@@ -247,10 +247,14 @@ class FrozenFrameTests(ContractTestCase):
         self.assertEqual(frame["hashes"]["taxonomy.json"], frame["prereg"]["core"]["taxonomy_sha256"])
         self.assertEqual(len(frame["taxonomy"]), 12)
 
-    # Negative: the Story-trunk core (an earlier core) is not the study core.
+    # Negative: explicitly altered frozen bytes are not the study core.
     def test_trunk_core_is_refused_as_study_core(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copy(REPOSITORY_ROOT / "cores" / "developer-writer" / "CORE.md", Path(tmp) / "CORE.md")
+            altered_core = (
+                self.fixture.frozen.joinpath("CORE.md").read_bytes()
+                + b"\n# deterministic test mismatch\n"
+            )
+            (Path(tmp) / "CORE.md").write_bytes(altered_core)
             shutil.copy(self.fixture.frozen / "taxonomy.json", Path(tmp) / "taxonomy.json")
             result = run_tool("validate-corpus", self.fixture.root / "manifest.json", "--frozen", tmp)
         self.assertRefused(result, "frozen_hash_mismatch")

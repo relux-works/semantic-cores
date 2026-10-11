@@ -52,6 +52,10 @@ Project-local per-core skills and their context boundary are documented in
 
 ## Validation records
 
+The final [semantic-core validation disposition](docs/research/semantic-core-validation-disposition-20261011.md)
+records the non-qualifying v27 and C2 outcomes, the cancelled third taxonomy
+article, and the exact claims boundary.
+
 The bounded, non-qualifying C2 continuation outcome is recorded in
 [`docs/research/validation-pilot-t1-c2-20261010.md`](docs/research/validation-pilot-t1-c2-20261010.md).
 
