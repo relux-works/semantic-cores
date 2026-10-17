@@ -12,39 +12,39 @@ The role skill is deliberately small. Its default workflow selects the mapped
 
 ## Setup and installation
 
-From the project root, run:
+Curator installs the project skills from the versioned declaration. From the
+project root, run:
 
 ```bash
-python3 tools/core_skills.py install --project "$PWD"
+curator project resolve .   # freeze agents/ into Skillfile.lock.json
+curator install .           # materialize .agents/skills and the agent adapter links
+curator status . --check    # compare the installed state against the lock
 ```
 
-If the project also uses the shared local agent runtime, use the normal
-syncing setup path first and then run the project installer:
+`Skillfile.json` declares a `path` source over `agents/` and a collection of
+every directory under `agents/skills/`, so a new core's skill is picked up
+without editing the declaration. Each skill package carries an
+`agent-skill.json` manifest; the role skills run no scripts and reach no
+network, so their capabilities are empty. `Skillfile.lock.json` is versioned;
+after changing a skill body run `curator project refresh .` and then
+`curator install .`. A directory under `agents/skills/` without a valid
+`SKILL.md` makes resolve fail with `source_member_invalid`.
 
-```bash
-agents-infra setup local "$PWD"
-python3 tools/core_skills.py install --project "$PWD"
-```
+`curator status . --check` also checks the optional `curator-run` and
+`curator-session` subcommand providers. On a host where only `curator` itself
+is installed, it exits non-zero with `provider run/session: missing
+(subcommand_provider_missing)` even when every skill row is `up-to-date`.
+task-board spawns do not use those providers: they launch through the
+`curator env resolve` fragment. Read the skill rows to judge installation
+state.
 
-The installer discovers every direct `cores/<name>/CORE.md` in sorted order
-and requires a matching `agents/skills/semantic-core-<name>/SKILL.md`. It
-creates relative symlinks in both `.claude/skills/` and `.codex/skills/`, so
-the skill body has one source of truth and a rerun produces no duplicate
-copies. Existing non-managed files are never overwritten; a collision fails
-closed.
-
-The generated `.claude/` and `.codex/` surfaces are local runtime state. The
-tracked source is under `agents/skills/`, and adding a future core only
-requires its own core directory and matching skill directory; an existing
-skill body does not need to change.
-
-## Curator declaration
-
-`Skillfile.json` declares the same skills for Curator: a `path` source over
-`agents/` and a collection of every directory under `agents/skills/`, so a new
-core's skill is picked up without editing the declaration. Each skill package
-carries an `agent-skill.json` manifest; the role skills run no scripts and
-reach no network, so their capabilities are empty.
+Curator owns `.agents/skills/` and the generated adapter links (for example
+`.codex/skills/`). Do not place hand-made entries there: a project install
+replaces that directory with exactly the declared skills. The older
+`python3 tools/core_skills.py install` link installer refuses with
+`CURATOR_DECLARED` while `Skillfile.json` exists, so the two installers never
+own the same links. Adding a future core still only requires its own core
+directory and matching skill directory.
 
 ## Project instructions
 
@@ -53,14 +53,18 @@ versioned. The root `AGENTS.md` (Codex) and `CLAUDE.md` (Claude) are versioned
 relative links to it, so every checkout, including task-board Story worktrees,
 gives agents the same instructions from one source.
 
-The shared local agent runtime also reads the source as
-`.agents/.instructions/PROJECT.md` (Claude through `@PROJECT.md`, Codex
-through the rendered `.codex/AGENTS.md`). `.agents/` is generated runtime
-output, so link the tracked file there instead of editing a copy:
+## Local residue from the previous agent runtime
 
-```bash
-ln -sf ../../agents/instructions/PROJECT.md .agents/.instructions/PROJECT.md
-```
+Checkouts set up with the shared local agent runtime (`agents-infra setup
+local`) keep files that are neither instruction nor skill surfaces and that
+Curator does not own: `.claude/settings.json` (a link into
+`.agents/.configs/`), `.claude/settings.local.json`, `.codex/hooks.json`,
+`.codex/rules/`, the rest of `.agents/` and `.local/bin/`. They are left in
+place for a later cleanup. Do not re-run `agents-infra setup local` in a
+Curator-installed checkout: it regenerates the old instruction chain
+(`.claude/CLAUDE.md`, `.claude/instructions`, `.codex/AGENTS.md`) and its own
+skill links, which loads the project instructions twice and adds unmanaged
+entries under Curator-owned directories.
 
 ## Context paths
 

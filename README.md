@@ -37,6 +37,7 @@ agents/skills/semantic-core-<core>/SKILL.md
 agents/skills/semantic-core-<core>/agent-skill.json
                                skill package manifest (empty capabilities)
 Skillfile.json                 Curator declaration of the project skills (path source agents/, collection skills/*)
+Skillfile.lock.json            Curator lock of the declared skills (versioned)
 agents/instructions/PROJECT.md
                                project instruction source for agent runtimes (versioned)
 AGENTS.md, CLAUDE.md           root instruction entrypoints: versioned links to agents/instructions/PROJECT.md
@@ -80,7 +81,8 @@ The bounded, non-qualifying C2 continuation outcome is recorded in
 | --- | --- | --- | --- |
 | `git` | Author-signed history, PR delivery to `relux-works/semantic-cores` | `git status --short --branch` | `.git/` |
 | `task-board` | Local file-backed board for tracked work | `task-board tree`, `task-board validate` | `.task-board/` (ignored) |
-| `agents-infra` | Project-local agent runtime and instruction rendering | `agents-infra setup local "$PWD" --no-sync` | `.agents/`, `.claude/`, `.codex/`, `.local/` (ignored) |
+| `curator` | Install the project skills declared in `Skillfile.json` and verify them against `Skillfile.lock.json` | `curator project resolve .`, `curator install .`, `curator status . --check` | `.agents/skills/`, `.codex/skills/` (ignored); `Skillfile.lock.json` (versioned) |
+| `agents-infra` | Previous project-local agent runtime; its residue stays until a later cleanup, do not re-run its local setup here (see `docs/agent-skills.md`) | — | `.agents/`, `.claude/settings.json`, `.codex/hooks.json`, `.local/` (ignored) |
 | `curl` | Bounded primary-source retrieval when the browser reader cannot open a research URL | `curl -L --fail --silent --show-error URL -o .temp/<task>/source.html` | `.temp/` (ignored) |
 | `tools/resolver.py` | Join readable case keys to taxonomy contract IDs and report coverage | `python3 tools/resolver.py cores/developer-writer` | JSON coverage report on stdout |
 | `tools/gate_runtime_plane.py` | Reject contract IDs and eval metadata in `CORE.md` | `python3 tools/gate_runtime_plane.py cores/developer-writer` | Gate result on stdout/stderr |
@@ -88,7 +90,7 @@ The bounded, non-qualifying C2 continuation outcome is recorded in
 | `tools/gate_word_choice.py` | Fail closed on gratuitous foreign words in a target-language text; admit only listed canonical terms, exactly-listed names, identifiers by shape, and blockquoted quotations; refuse unclosed fences and wrong-language texts | `python3 tools/gate_word_choice.py path/to/article.md --language ru` | Located violations and a measured foreign-word ratio on stdout/stderr; `--format json` for the report |
 | `tools/gate_case_samples.py` | Check the integrity of a core's contrastive controls: one language per pair, declared symptom present on the violating text and gone from the rewrite, figures and identifiers preserved, rewrite clean under the word-choice gate, more than one language and a held-out subject per case. It does not judge readability and is never run against an article | `python3 tools/gate_case_samples.py cores/developer-writer` | Located control defects and measured pair counts on stdout/stderr; `--format json` for the report |
 | `tools/evaluate_mutations.py` | Validate frozen whole-text mutation series, build editor-isolated contexts and exact-quote judge prompts (including bounded full-text judgment slices), derive only lossless ID-map shape artifacts, preflight authorized live calls, preserve attempts, and evaluate semantic judgments with per-class denominators | `python3 tools/evaluate_mutations.py validate-series --manifest <manifest> --runs-dir <runs>` | Fail-closed JSON validation/evaluation reports; live outputs belong under `.temp/` |
-| `tools/core_skills.py` | Discover per-core skills, load one runtime core, and install both agent surfaces | `python3 tools/core_skills.py install --project "$PWD"` | Deterministic JSON install report; source-linked `.claude/` and `.codex/` entries |
+| `tools/core_skills.py` | Discover per-core skills and load one runtime core; its link installer refuses with `CURATOR_DECLARED` while `Skillfile.json` exists | `python3 tools/core_skills.py runtime --project "$PWD" --core developer-writer` | Selected runtime context on stdout |
 | `.scripts/pin-blog-fixtures.sh` | Reproduce the offline blog corpus from an exact upstream commit | `.scripts/pin-blog-fixtures.sh <commit-hash>` | `fixtures/blog/` |
 | `tools/verify_fixtures.py` | Verify fixture inventory, pinned commit shape, sizes and SHA-256 hashes offline | `python3 tools/verify_fixtures.py fixtures/blog` | Verification result on stdout/stderr |
 | `tools/corpus_contract.py` | Offline stage-2 corpus contract for preregistration v1.2: materialize the frozen v27 study core from `076f020` by hash, validate a corpus manifest (closed schema, pairing, cell counts, seeded domain partition, 8-gram contamination, holdout commitment), blind human-label returns, the finite call ledger and the owner authorization record. Makes no model call | `python3 tools/corpus_contract.py materialize-frozen --out .temp/frozen` then `python3 tools/corpus_contract.py preflight --auth <record.json> --frozen .temp/frozen` | JSON report on stdout, `REFUSE <code>` on stderr |

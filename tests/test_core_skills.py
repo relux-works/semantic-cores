@@ -24,7 +24,7 @@ SKILL_DOCUMENT = (
     REPOSITORY_ROOT / "agents" / "skills" / "semantic-core-developer-writer" / "SKILL.md"
 )
 CORE_SKILLS_TOOL = REPOSITORY_ROOT / "tools" / "core_skills.py"
-BOUNDARY_SUITE_TEST_COUNT = 20
+BOUNDARY_SUITE_TEST_COUNT = 22
 
 
 def write_core(root: Path, name: str, text: str) -> Path:
@@ -413,6 +413,46 @@ class DiscoveryAndInstallTests(unittest.TestCase):
 
             self.assertFalse((root / ".claude").exists())
             self.assertFalse((root / ".codex").exists())
+
+    # Claim: a project that declares its skills for Curator refuses the link
+    # installer before creating any surface, through the API and the CLI,
+    # while the runtime loader still reads the selected core.
+    def test_curator_declared_project_refuses_link_install(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_core(root, "developer-writer", "runtime\n")
+            write_skill(root, "developer-writer")
+            (root / "Skillfile.json").write_text('{"schema_version": 2}\n', encoding="utf-8")
+
+            with self.assertRaisesRegex(CoreSkillError, "CURATOR_DECLARED"):
+                install_skills(root)
+            with self.assertRaisesRegex(CoreSkillError, "CURATOR_DECLARED"):
+                install_skills(root, surfaces=(Path("custom") / "skills",))
+            result = run_cli("install", "--project", root)
+            explicit_surface = run_cli("install", "--project", root, "--surface", "custom/skills")
+
+            for refused in (result, explicit_surface):
+                self.assertEqual(refused.returncode, 1)
+                self.assertIn("CURATOR_DECLARED", refused.stderr)
+                self.assertIn("curator install", refused.stderr)
+            self.assertFalse((root / ".claude").exists())
+            self.assertFalse((root / ".codex").exists())
+            self.assertFalse((root / "custom").exists())
+            self.assertEqual(load_runtime_context(root, "developer-writer").prompt, "runtime\n")
+
+    # Claim: without a Curator declaration the link installer still installs,
+    # so the refusal is keyed to the declaration and not to every project.
+    def test_link_install_without_curator_declaration_still_installs(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_core(root, "developer-writer", "runtime\n")
+            write_skill(root, "developer-writer")
+            (root / "Skillfile.lock.json").write_text("{}\n", encoding="utf-8")
+
+            report = install_skills(root)
+
+            self.assertEqual(report.cores, ("developer-writer",))
+            self.assertTrue((root / ".codex" / "skills" / "semantic-core-developer-writer").is_symlink())
 
     # Claim: a skill source without a runtime core is rejected instead of becoming an orphaned install.
     def test_orphan_skill_source_fails_closed(self) -> None:

@@ -359,6 +359,16 @@ def install_skills(
     """Install every discovered core skill as one source-linked surface entry."""
 
     root = _project_root(project_root)
+    # A project that declares its skills for Curator lets Curator own the
+    # generated surfaces; installing links here as well would make two owners.
+    skillfile = root / "Skillfile.json"
+    if skillfile.exists():
+        raise CoreSkillError(
+            "CURATOR_DECLARED",
+            skillfile,
+            "skills are declared for Curator; install them with "
+            "`curator project resolve . && curator install .`",
+        )
     cores = discover_cores(root)
     if not cores:
         raise CoreSkillError("NO_CORES", root / "cores", "no runtime cores were discovered")
