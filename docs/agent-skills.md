@@ -41,7 +41,11 @@ skill body does not need to change.
 ## Project instructions
 
 The project instruction source is `agents/instructions/PROJECT.md`, which is
-versioned. The shared local agent runtime reads it as
+versioned. The root `AGENTS.md` (Codex) and `CLAUDE.md` (Claude) are versioned
+relative links to it, so every checkout, including task-board Story worktrees,
+gives agents the same instructions from one source.
+
+The shared local agent runtime also reads the source as
 `.agents/.instructions/PROJECT.md` (Claude through `@PROJECT.md`, Codex
 through the rendered `.codex/AGENTS.md`). `.agents/` is generated runtime
 output, so link the tracked file there instead of editing a copy:

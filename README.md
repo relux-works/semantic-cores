@@ -36,6 +36,7 @@ agents/skills/semantic-core-<core>/SKILL.md
                                project-local role skill source; one body per core
 agents/instructions/PROJECT.md
                                project instruction source for agent runtimes (versioned)
+AGENTS.md, CLAUDE.md           root instruction entrypoints: versioned links to agents/instructions/PROJECT.md
 .claude/skills/ and .codex/skills/
                                generated source-linked agent surfaces (ignored)
 docs/research/                writing best-practice research per target text kind

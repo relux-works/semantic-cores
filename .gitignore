@@ -17,6 +17,9 @@ agents/instructions/*
 !agents/instructions/PROJECT.md
 AGENTS*.md
 CLAUDE*.md
+# Root instruction entrypoints are versioned links to agents/instructions/PROJECT.md.
+!/AGENTS.md
+!/CLAUDE.md
 GEMINI.md
 QWEN.md
 .cursor/
