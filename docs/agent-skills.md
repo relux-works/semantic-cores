@@ -38,6 +38,18 @@ tracked source is under `agents/skills/`, and adding a future core only
 requires its own core directory and matching skill directory; an existing
 skill body does not need to change.
 
+## Project instructions
+
+The project instruction source is `agents/instructions/PROJECT.md`, which is
+versioned. The shared local agent runtime reads it as
+`.agents/.instructions/PROJECT.md` (Claude through `@PROJECT.md`, Codex
+through the rendered `.codex/AGENTS.md`). `.agents/` is generated runtime
+output, so link the tracked file there instead of editing a copy:
+
+```bash
+ln -sf ../../agents/instructions/PROJECT.md .agents/.instructions/PROJECT.md
+```
+
 ## Context paths
 
 The runtime loader is the production entry point used by the documented

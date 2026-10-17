@@ -34,6 +34,8 @@ cores/<core>/word-choice.json eval plane: per-language canonical foreign terms a
 cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
 agents/skills/semantic-core-<core>/SKILL.md
                                project-local role skill source; one body per core
+agents/instructions/PROJECT.md
+                               project instruction source for agent runtimes (versioned)
 .claude/skills/ and .codex/skills/
                                generated source-linked agent surfaces (ignored)
 docs/research/                writing best-practice research per target text kind

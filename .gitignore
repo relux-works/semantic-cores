@@ -5,12 +5,16 @@ task-board.config.json
 .codex/
 .claude/
 .roles/
-# Project-local per-core skill sources are versioned; generated agent surfaces remain ignored.
+# Project-local per-core skill sources and the project instruction source are versioned;
+# generated agent surfaces remain ignored.
 agents/*
 !agents/
 !agents/skills/
 agents/skills/*
 !agents/skills/**
+!agents/instructions/
+agents/instructions/*
+!agents/instructions/PROJECT.md
 AGENTS*.md
 CLAUDE*.md
 GEMINI.md
