@@ -38,6 +38,14 @@ tracked source is under `agents/skills/`, and adding a future core only
 requires its own core directory and matching skill directory; an existing
 skill body does not need to change.
 
+## Curator declaration
+
+`Skillfile.json` declares the same skills for Curator: a `path` source over
+`agents/` and a collection of every directory under `agents/skills/`, so a new
+core's skill is picked up without editing the declaration. Each skill package
+carries an `agent-skill.json` manifest; the role skills run no scripts and
+reach no network, so their capabilities are empty.
+
 ## Project instructions
 
 The project instruction source is `agents/instructions/PROJECT.md`, which is

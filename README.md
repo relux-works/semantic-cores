@@ -34,6 +34,9 @@ cores/<core>/word-choice.json eval plane: per-language canonical foreign terms a
 cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
 agents/skills/semantic-core-<core>/SKILL.md
                                project-local role skill source; one body per core
+agents/skills/semantic-core-<core>/agent-skill.json
+                               skill package manifest (empty capabilities)
+Skillfile.json                 Curator declaration of the project skills (path source agents/, collection skills/*)
 agents/instructions/PROJECT.md
                                project instruction source for agent runtimes (versioned)
 AGENTS.md, CLAUDE.md           root instruction entrypoints: versioned links to agents/instructions/PROJECT.md

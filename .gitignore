@@ -1,6 +1,7 @@
 # Local task-board and agent runtime state
 .task-board/
 task-board.config.json
+task-board.config.json.mutation.lock
 .agents/
 .codex/
 .claude/
