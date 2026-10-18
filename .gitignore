@@ -13,6 +13,8 @@ agents/*
 !agents/skills/
 agents/skills/*
 !agents/skills/**
+!agents/profiles/
+!agents/profiles/**
 !agents/instructions/
 agents/instructions/*
 !agents/instructions/PROJECT.md

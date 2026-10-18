@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "name": "semantic-cores-writer-baseline",
+  "version": "1.0.0",
+  "context": {
+    "modules": [
+      {
+        "path": "PROFILE.md",
+        "class": "root",
+        "environments": [
+          "codex_cli"
+        ]
+      }
+    ]
+  }
+}
