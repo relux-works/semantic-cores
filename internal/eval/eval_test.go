@@ -14,11 +14,16 @@ func TestValidateSpecGuardrails(t *testing.T) {
 			t.Fatalf("default roster spec %+v rejected: %v", s, err)
 		}
 	}
-	// Reject weak models and low effort
+	for _, s := range FullRoster() {
+		if err := ValidateSpec(s); err != nil {
+			t.Fatalf("full roster spec %+v rejected: %v", s, err)
+		}
+	}
+	// Reject legacy generations and effort < high
 	bad := []Spec{
-		{Harness: HarnessClaude, Model: "claude-fable-5-2", Effort: "high"},
+		{Harness: HarnessClaude, Model: "claude-opus-4-6", Effort: "high"},
 		{Harness: HarnessClaude, Model: "claude-opus-5-5", Effort: "low"},
-		{Harness: HarnessCodex, Model: "gpt-6-astra", Effort: "high"},
+		{Harness: HarnessCodex, Model: "gpt-5.6-sol", Effort: "high"},
 		{Harness: HarnessCodex, Model: "gpt-6.1-sol", Effort: "medium"},
 		{Harness: HarnessAgy, Model: "gemini-3.8-flash-high", Effort: "high"},
 		{Harness: HarnessAgy, Model: "gemini-4-argon-high", Effort: "low"},
@@ -159,5 +164,42 @@ func TestDryRunSuiteAndBlindUnblindRoundTrip(t *testing.T) {
 	md := RenderMarkdownReport("Test Report", []UnblindedPair{up})
 	if !strings.Contains(md, "**core**") || !strings.Contains(md, "`claude` / `claude-opus-5-5`") {
 		t.Fatalf("markdown report missing winner or judge: %s", md)
+	}
+}
+
+func TestFullRosterUniquePairIDs(t *testing.T) {
+	coreDir := filepath.Join("..", "..", "cores", "developer-writer")
+	outDir := filepath.Join(t.TempDir(), "full-roster-out")
+	suite := Suite{
+		Name: "full-roster-dry",
+		Core: "developer-writer",
+		Tasks: []Task{{
+			ID:       "t1",
+			Language: "en",
+			Kind:     "draft",
+			Prompt:   "Explain cache invalidation.",
+		}},
+	}
+	man, key, err := RunSuite(context.Background(), RunOptions{
+		CoreDir:  coreDir,
+		Suite:    suite,
+		Roster:   FullRoster(),
+		OutDir:   outDir,
+		Live:     false,
+		RealHome: t.TempDir(),
+		TmpBase:  t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("FullRoster dry-run failed: %v", err)
+	}
+	if len(man.Records) != 16 || len(key.Assignments) != 8 {
+		t.Fatalf("expected 16 records and 8 assignments, got %d and %d", len(man.Records), len(key.Assignments))
+	}
+	seen := make(map[string]bool)
+	for _, a := range key.Assignments {
+		if seen[a.PairID] {
+			t.Fatalf("duplicate pair_id %q in full roster", a.PairID)
+		}
+		seen[a.PairID] = true
 	}
 }

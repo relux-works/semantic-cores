@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/relux-works/semantic-cores/internal/cases"
@@ -531,13 +532,14 @@ func cmdEvalRun(args []string) int {
 	outDir := fs.String("out", "", "isolated output directory (outside tracked paths)")
 	core := fs.String("core", "cores/developer-writer", "core directory or name")
 	harnesses := fs.String("harnesses", "claude,codex,agy", "comma-separated harnesses")
+	rosterMode := fs.String("roster", "default", "roster preset: default (3-harness) or full (8 current-gen models)")
 	live := fs.Bool("live", false, "explicit opt-in to run live provider CLIs")
 	timeout := fs.Duration("timeout", 10*time.Minute, "per-call timeout")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *suitePath == "" || *outDir == "" {
-		fmt.Fprintln(os.Stderr, "usage: semcore eval run --suite FILE --out DIR [--core CORE] [--harnesses claude,codex,agy] [--live]")
+		fmt.Fprintln(os.Stderr, "usage: semcore eval run --suite FILE --out DIR [--core CORE] [--roster default|full] [--harnesses claude,codex,agy] [--live]")
 		return 2
 	}
 	raw, err := os.ReadFile(*suitePath)
@@ -550,10 +552,29 @@ func cmdEvalRun(args []string) int {
 		fmt.Fprintf(os.Stderr, "SUITE_INVALID: %v\n", err)
 		return 1
 	}
-	roster, err := parseRosterFilter(*harnesses)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+	var roster []eval.Spec
+	if *rosterMode == "full" {
+		allowed := make(map[eval.Harness]bool)
+		for _, tok := range strings.Split(*harnesses, ",") {
+			if t := strings.TrimSpace(tok); t != "" && t != "all" {
+				allowed[eval.Harness(t)] = true
+			}
+		}
+		for _, sp := range eval.FullRoster() {
+			if len(allowed) == 0 || allowed[sp.Harness] {
+				roster = append(roster, sp)
+			}
+		}
+		if len(roster) == 0 {
+			fmt.Fprintf(os.Stderr, "no models selected for roster=full harnesses=%q\n", *harnesses)
+			return 1
+		}
+	} else {
+		roster, err = parseRosterFilter(*harnesses)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 	}
 	manifest, _, err := eval.RunSuite(context.Background(), eval.RunOptions{
 		CoreDir: resolver.ResolveCoreDir(*core),
@@ -577,13 +598,14 @@ func cmdEvalJudge(args []string) int {
 	harnessStr := fs.String("harness", "claude", "judge harness (claude, codex, agy)")
 	model := fs.String("model", "", "override judge model (defaults to roster default)")
 	effort := fs.String("effort", "", "override judge effort")
+	concurrency := fs.Int("concurrency", 4, "max concurrent judge calls")
 	live := fs.Bool("live", false, "explicit opt-in to invoke judge CLI")
 	timeout := fs.Duration("timeout", 10*time.Minute, "per-judge-call timeout")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *runDir == "" {
-		fmt.Fprintln(os.Stderr, "usage: semcore eval judge --run-dir DIR --harness claude|codex|agy [--live]")
+		fmt.Fprintln(os.Stderr, "usage: semcore eval judge --run-dir DIR --harness claude|codex|agy [--concurrency N] [--live]")
 		return 2
 	}
 	roster, err := parseRosterFilter(*harnessStr)
@@ -602,6 +624,9 @@ func cmdEvalJudge(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if *concurrency < 1 {
+		*concurrency = 1
+	}
 
 	packetsDir := filepath.Join(*runDir, "judge-packets")
 	entries, err := os.ReadDir(packetsDir)
@@ -609,62 +634,77 @@ func cmdEvalJudge(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	judged := 0
+	var packetNames []string
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
-			continue
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+			packetNames = append(packetNames, e.Name())
 		}
-		pairID := strings.TrimSuffix(e.Name(), ".md")
-		packetBytes, err := os.ReadFile(filepath.Join(packetsDir, e.Name()))
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		plan, err := eval.PrepareIsolation(spec, eval.ArmBaseline, "", string(packetBytes), "", "")
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		if !*live {
-			_ = plan.Cleanup()
-			judged++
-			continue
-		}
-		res, execErr := eval.Execute(context.Background(), plan, *timeout)
-		_ = plan.Cleanup()
-		if execErr != nil {
-			fmt.Fprintf(os.Stderr, "JUDGE_EXEC_FAILED (%s): %v\n", pairID, execErr)
-			return 1
-		}
-		rawOut, err := eval.ExtractText(spec.Harness, res)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "JUDGE_EXTRACT_FAILED (%s): %v\n", pairID, err)
-			return 1
-		}
-		// Strip accidental outer JSON fences if a model wraps JSON.
-		cleaned := strings.TrimSpace(rawOut)
-		if strings.HasPrefix(cleaned, "```") {
-			lines := strings.Split(cleaned, "\n")
-			if len(lines) >= 3 && strings.HasPrefix(lines[len(lines)-1], "```") {
-				cleaned = strings.Join(lines[1:len(lines)-1], "\n")
-			}
-		}
-		var score eval.JudgeScore
-		if err := json.Unmarshal([]byte(cleaned), &score); err != nil {
-			fmt.Fprintf(os.Stderr, "JUDGE_JSON_INVALID (%s): %v\nraw:\n%s\n", pairID, err, rawOut)
-			return 1
-		}
-		score.PairID = pairID
-		score.JudgeHarness = string(spec.Harness)
-		score.JudgeModel = spec.Model
-		outPath := filepath.Join(*runDir, "judgments", fmt.Sprintf("%s__by-%s.json", pairID, spec.Harness))
-		if err := eval.WriteJSON0600(outPath, score); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		judged++
 	}
-	fmt.Printf("OK: judge complete (live=%t, pairs=%d, judge=%s/%s)\n", *live, judged, spec.Harness, spec.Model)
+	errs := make([]error, len(packetNames))
+	sem := make(chan struct{}, *concurrency)
+	var wg sync.WaitGroup
+	for idx, name := range packetNames {
+		wg.Add(1)
+		go func(slot int, fname string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			pairID := strings.TrimSuffix(fname, ".md")
+			packetBytes, err := os.ReadFile(filepath.Join(packetsDir, fname))
+			if err != nil {
+				errs[slot] = err
+				return
+			}
+			plan, err := eval.PrepareIsolation(spec, eval.ArmBaseline, "", string(packetBytes), "", "")
+			if err != nil {
+				errs[slot] = err
+				return
+			}
+			if !*live {
+				_ = plan.Cleanup()
+				return
+			}
+			res, execErr := eval.Execute(context.Background(), plan, *timeout)
+			_ = plan.Cleanup()
+			if execErr != nil {
+				errs[slot] = fmt.Errorf("JUDGE_EXEC_FAILED (%s): %w", pairID, execErr)
+				return
+			}
+			rawOut, err := eval.ExtractText(spec.Harness, res)
+			if err != nil {
+				errs[slot] = fmt.Errorf("JUDGE_EXTRACT_FAILED (%s): %w", pairID, err)
+				return
+			}
+			cleaned := strings.TrimSpace(rawOut)
+			if strings.HasPrefix(cleaned, "```") {
+				lines := strings.Split(cleaned, "\n")
+				if len(lines) >= 3 && strings.HasPrefix(lines[len(lines)-1], "```") {
+					cleaned = strings.Join(lines[1:len(lines)-1], "\n")
+				}
+			}
+			var score eval.JudgeScore
+			if err := json.Unmarshal([]byte(cleaned), &score); err != nil {
+				errs[slot] = fmt.Errorf("JUDGE_JSON_INVALID (%s): %w\nraw:\n%s", pairID, err, rawOut)
+				return
+			}
+			score.PairID = pairID
+			score.JudgeHarness = string(spec.Harness)
+			score.JudgeModel = spec.Model
+			outPath := filepath.Join(*runDir, "judgments", fmt.Sprintf("%s__by-%s.json", pairID, spec.Harness))
+			if err := eval.WriteJSON0600(outPath, score); err != nil {
+				errs[slot] = err
+				return
+			}
+		}(idx, name)
+	}
+	wg.Wait()
+	for _, e := range errs {
+		if e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			return 1
+		}
+	}
+	fmt.Printf("OK: judge complete (live=%t, pairs=%d, judge=%s/%s)\n", *live, len(packetNames), spec.Harness, spec.Model)
 	return 0
 }
 

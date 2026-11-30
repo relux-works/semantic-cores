@@ -42,6 +42,7 @@ type ArmRecord struct {
 	Live       bool              `json:"live"`
 	DurationMs int64             `json:"duration_ms"`
 	ExitCode   int               `json:"exit_code"`
+	Usage      TokenUsage        `json:"usage,omitempty"`
 	OutputFile string            `json:"output_file"`
 	Mechanical MechanicalMetrics `json:"mechanical"`
 	EnvKeys    []string          `json:"env_keys"`
@@ -154,6 +155,19 @@ func RunSuite(ctx context.Context, opts RunOptions) (*RunManifest, *BlindKey, er
 		err     error
 	}
 
+	harnessCounts := make(map[Harness]int, len(opts.Roster))
+	for _, sp := range opts.Roster {
+		harnessCounts[sp.Harness]++
+	}
+	hasMultiPerHarness := false
+	for _, c := range harnessCounts {
+		if c > 1 {
+			hasMultiPerHarness = true
+			break
+		}
+	}
+	sem := make(chan struct{}, 4)
+
 	for _, task := range opts.Suite.Tasks {
 		outcomes := make([]pairOutcome, len(opts.Roster))
 		var wg sync.WaitGroup
@@ -161,7 +175,13 @@ func RunSuite(ctx context.Context, opts RunOptions) (*RunManifest, *BlindKey, er
 			wg.Add(1)
 			go func(slot int, sp Spec) {
 				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
 				pairID := fmt.Sprintf("%s__%s", task.ID, sp.Harness)
+				if hasMultiPerHarness {
+					slug := strings.NewReplacer("/", "-", ":", "-", " ", "-").Replace(sp.Model)
+					pairID = fmt.Sprintf("%s__%s__%s", task.ID, sp.Harness, slug)
+				}
 				armOutputs := make(map[Arm]string, 2)
 				arms := [2]Arm{ArmBaseline, ArmCore}
 
@@ -173,6 +193,7 @@ func RunSuite(ctx context.Context, opts RunOptions) (*RunManifest, *BlindKey, er
 					}
 					var execRes ExecResult
 					var text string
+					var usage TokenUsage
 					if opts.Live {
 						execRes, err = Execute(ctx, plan, opts.Timeout)
 						cleanErr := plan.Cleanup()
@@ -189,6 +210,7 @@ func RunSuite(ctx context.Context, opts RunOptions) (*RunManifest, *BlindKey, er
 							outcomes[slot].err = fmt.Errorf("%s/%s extract: %w", pairID, arm, err)
 							return
 						}
+						usage = ParseUsage(sp.Harness, execRes.Stdout)
 					} else {
 						if err := plan.Cleanup(); err != nil {
 							outcomes[slot].err = fmt.Errorf("%s/%s dry-run cleanup: %w", pairID, arm, err)
@@ -225,6 +247,7 @@ func RunSuite(ctx context.Context, opts RunOptions) (*RunManifest, *BlindKey, er
 						Live:       opts.Live,
 						DurationMs: execRes.DurationMs,
 						ExitCode:   execRes.ExitCode,
+						Usage:      usage,
 						OutputFile: filepath.ToSlash(outRel),
 						EnvKeys:    plan.EnvKeys,
 					}

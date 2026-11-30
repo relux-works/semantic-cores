@@ -39,7 +39,7 @@ type Spec struct {
 	Effort  string  `json:"effort"`
 }
 
-// DefaultRoster returns the ADR-004 strong current-gen evaluation roster.
+// DefaultRoster returns the ADR-004 flagship 3-harness evaluation roster.
 // Antigravity defaults to gemini-4-argon-high (effort=high) for matched
 // high-effort latency parity with Opus 5.5 and gpt-6.1-sol; gemini-4-neon-xhigh
 // remains fully supported via --model/--effort override.
@@ -51,19 +51,41 @@ func DefaultRoster() []Spec {
 	}
 }
 
-// ValidateSpec enforces ADR-004 strong-model and minimum-effort guardrails.
+// FullRoster returns the complete 8-model current-generation local sweep roster
+// across Claude Code (flagship/mid/fast), Codex (flagship/terse/coding/fast),
+// and Antigravity (high-effort parity) at effort=high.
+func FullRoster() []Spec {
+	return []Spec{
+		{Harness: HarnessClaude, Model: "claude-opus-5-5", Effort: "high"},
+		{Harness: HarnessClaude, Model: "claude-sonnet-5-5", Effort: "high"},
+		{Harness: HarnessClaude, Model: "claude-fable-5-2", Effort: "high"},
+		{Harness: HarnessCodex, Model: "gpt-6.1-sol", Effort: "high"},
+		{Harness: HarnessCodex, Model: "gpt-6.1-terra", Effort: "high"},
+		{Harness: HarnessCodex, Model: "gpt-6-luna", Effort: "high"},
+		{Harness: HarnessCodex, Model: "gpt-6-astra", Effort: "high"},
+		{Harness: HarnessAgy, Model: "gemini-4-argon-high", Effort: "high"},
+	}
+}
+
+// ValidateSpec enforces current-generation model and minimum-effort guardrails
+// across all locally enabled tiers (rejecting legacy generations and effort < high).
 func ValidateSpec(s Spec) error {
 	switch s.Harness {
 	case HarnessClaude:
-		if !strings.HasPrefix(s.Model, "claude-opus-5-5") {
-			return fmt.Errorf("UNSUPPORTED_MODEL: claude harness requires claude-opus-5-5 (got %q)", s.Model)
+		if !strings.HasPrefix(s.Model, "claude-opus-5-5") &&
+			!strings.HasPrefix(s.Model, "claude-sonnet-5-5") &&
+			!strings.HasPrefix(s.Model, "claude-fable-5-2") {
+			return fmt.Errorf("UNSUPPORTED_MODEL: claude harness requires current-gen 5.x model (got %q)", s.Model)
 		}
 		if s.Effort != "high" && s.Effort != "xhigh" && s.Effort != "max" {
 			return fmt.Errorf("UNSUPPORTED_EFFORT: claude harness requires effort >= high (got %q)", s.Effort)
 		}
 	case HarnessCodex:
-		if !strings.HasPrefix(s.Model, "gpt-6.1-sol") && !strings.HasPrefix(s.Model, "gpt-6-luna") {
-			return fmt.Errorf("UNSUPPORTED_MODEL: codex harness requires gpt-6.1-sol or gpt-6-luna (got %q)", s.Model)
+		if !strings.HasPrefix(s.Model, "gpt-6.1-sol") &&
+			!strings.HasPrefix(s.Model, "gpt-6.1-terra") &&
+			!strings.HasPrefix(s.Model, "gpt-6-luna") &&
+			!strings.HasPrefix(s.Model, "gpt-6-astra") {
+			return fmt.Errorf("UNSUPPORTED_MODEL: codex harness requires current-gen gpt-6* model (got %q)", s.Model)
 		}
 		if s.Effort != "high" && s.Effort != "xhigh" && s.Effort != "max" {
 			return fmt.Errorf("UNSUPPORTED_EFFORT: codex harness requires effort >= high (got %q)", s.Effort)
