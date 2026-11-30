@@ -36,19 +36,23 @@ writing personal-voice posts) and lives in its own `cores/<core>/` directory.
 
 Every core is split across two planes that never mix at runtime.
 
-### Runtime plane — `cores/<core>/CORE.md`
+### Runtime plane — `cores/<core>/CORE.md` (and `agents/skills/semantic-core-<core>/SKILL.md`)
 
 - What the model actually reads when producing text.
 - Plain language only: the invariants as a writer would explain them to
   another writer.
+- **Hard size budget:** `CORE.md` must stay `<= 4096` bytes (`RUNTIME_BUDGET_EXCEEDED`),
+  and the project-local routing `SKILL.md` must stay `<= 2048` bytes (`SKILL_BUDGET_EXCEEDED`)
+  with zero eval-protocol files inside the runtime skill directory (`SKILL_EVAL_FILE_LEAK`).
 - The runtime artifact has an optional title followed by consecutively numbered
   invariant paragraphs; each paragraph must contain exactly one marker at its
   start. Unnumbered rule paragraphs and multiple markers in one paragraph are
   invalid because they cannot be assigned coverage safely.
 - No contract IDs, no taxonomy references, no coverage data, no eval
-  metadata of any kind. If a string in `CORE.md` matches the contract ID
-  pattern (defined once in the shared eval tooling and reused everywhere an ID
-  needs recognizing), that is a defect in the runtime plane, not a feature.
+  metadata or eval-harness routing of any kind. If a string in `CORE.md` or
+  `SKILL.md` matches the contract ID pattern or eval-metadata markers
+  (enforced by `semcore gate-runtime-plane`), that is a defect in the runtime
+  plane, not a feature.
 - Nothing here is meaningful to a test harness. It is meaningful only to a
   model or a human writer.
 
@@ -57,7 +61,7 @@ Every core is split across two planes that never mix at runtime.
 - `taxonomy.json` gives every invariant a **stable contract ID** (the
   identity that survives edits and renames) and a **readable key** (the
   human-facing name used everywhere outside the taxonomy itself), plus a
-  short description.
+  concise short description (`<= 300` runes, decoupled from `CORE.md` prose).
 - `cases/` holds labelled examples — inputs and expected judgments — that
   reference invariants **by readable key only**. A case's `label` is either
   `positive` or `negative`; every invariant needs both controls. A case file
@@ -87,7 +91,7 @@ without silently breaking eval.
 ## 3. Joining cases to taxonomy: the resolver, fail-closed
 
 Cases carry readable keys, not IDs, so something has to join the two at
-report time. That something is the resolver (`tools/resolver.py`): it loads
+report time. That something is the Go resolver (`semcore resolver` / `internal/resolver`): it loads
 `taxonomy.json` and every case under `cases/`, resolves each case's readable
 key to its contract ID, and produces a coverage report. The report contains
 one matrix row per runtime invariant, with the readable key, stable ID, and
@@ -122,8 +126,8 @@ to fix, never a case to skip quietly.
 
 ## 3a. Judging a text mechanically: the word-choice gate, fail-closed
 
-Most invariants are judged qualitatively through cases. The word-choice
-invariant is also checked mechanically by `tools/gate_word_choice.py`,
+Most invariants are judged qualitatively through cases and blinded A/B evaluation (`docs/eval.md`). The word-choice
+invariant is also checked mechanically by `semcore gate-word-choice` (`internal/wordchoice`),
 because its violation is lexical: a word written in a script other than the
 target language's script, sitting in prose. The gate reads one Markdown text
 with an explicit `--language`, strips front matter (a leading `---` block
@@ -230,7 +234,7 @@ measures the obvious lexical candidate — a placeholder reference expanded by a
 relative clause — across this project's own pinned Russian corpus and finds it
 in prose that reads perfectly well, at a higher density than in the paragraph
 that fails its reader. **No gate in this repository decides whether a text is
-readable, and `tools/gate_case_samples.py` is never run against an article.**
+readable, and `semcore gate-case-samples` is never run against an article.**
 
 What is decidable is whether the contrastive evidence for such an invariant
 holds up. A case's `samples` pairs are that evidence, and the gate checks each
@@ -338,14 +342,12 @@ before any rewrite is produced:
 - **Pinned originals as fixtures.** The corpus being rewritten is checked
   into `fixtures/<corpus>/` as an exact, offline-verifiable snapshot: a
   manifest recording source, pinned commit, and a SHA-256 per file, verified
-  by `tools/verify_fixtures.py` before use. A protocol run against a moving
+  by `semcore verify-fixtures` before use. A protocol run against a moving
   source (an unpinned repo, a live scrape) is not reproducible and is not
   evidence.
-- **A stated protocol document.** The comparison procedure — for a specific
-  core against a specific fixture corpus — is written down before any
-  rewrite is produced (for example `docs/protocol.md` for a given
-  comparison effort), and reviewed before the run starts. "We'll decide the
-  judging criteria after looking at the outputs" invalidates the comparison.
+- **A stated, executable evaluation contract.** The bare-profile strong-model
+  A/B evaluation procedure is documented in [`docs/eval.md`](eval.md) and
+  executed via `semcore eval` (`internal/eval`) with explicit `--live` opt-in.
 - **Named models**, including version/snapshot identifiers, for every
   rewriter and every judge used. A claim that does not name the exact model
   it used does not transfer to a different model.
@@ -393,11 +395,13 @@ cores/<core>/reports/         eval plane: resolver coverage reports and comparis
 ### Top level
 
 ```
+go.mod                         Go 1.25 stdlib-only module (zero third-party deps)
+cmd/semcore/                   unified Go CLI (gates, resolver, runtime loader, bare-profile A/B eval)
+internal/                      fail-closed gate packages, fixture verifier, runtime loader, eval harness, and tests
 docs/research/                 writing best-practice research per target text kind
 docs/method.md                 how to extract, test and compare a core
-fixtures/<corpus>/              pinned, offline-verifiable snapshot of originals + manifest.json
-tools/                         resolver and fail-closed gates (stdlib only, no third-party deps)
-tests/                         gate tests: a positive control and a known-violation negative control per gate
+docs/eval.md                   bare-profile strong-model A/B evaluation contract
+fixtures/<corpus>/             pinned, offline-verifiable snapshot of originals + manifest.json
 ```
 
 Further cores are added as additional `cores/<core>/` directories with the

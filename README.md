@@ -1,95 +1,79 @@
 # semantic-cores
 
-Writing semantic cores for language models: per-writer, per-purpose sets of
-behavioral invariants instead of universal "good writing" rule lists.
+Writing semantic cores for language models: compact, per-writer, per-purpose
+sets of behavioral invariants instead of universal "good writing" phrasebooks.
 
 A semantic core describes how a specific kind of human writer builds a text:
-what they preserve, what they cut, how they order evidence and claims, where
-they stop. The core stays small and lives in runtime context. Evaluation
-metadata (stable contract IDs, case-to-invariant taxonomy, coverage matrices,
-reports) stays in an eval-only plane and never reaches the model. The method
-and its evidence are described in
-[A Semantic Core Instead of a Phrasebook](https://relux.works/en/blog/semantic-core-instead-of-phrasebooks/)
-and [relux-works/taxonomy-research](https://github.com/relux-works/taxonomy-research).
+what they keep, what they cut, how they order evidence and claims, where they
+stop. The core stays small (`<= 4 KiB`) and lives in runtime context. Evaluation
+metadata (stable contract IDs, decoupled taxonomy descriptions, labelled cases,
+coverage matrices, reports) stays strictly in an eval-only plane and never
+reaches the model.
+
+The method and public evidence come from:
+- [A Semantic Core Instead of a Phrasebook](https://relux.works/en/blog/semantic-core-instead-of-phrasebooks/)
+- [Instruction Markers as Diagnostics](https://relux.works/en/blog/instruction-markers-as-diagnostics/)
+- [`relux-works/taxonomy-research`](https://github.com/relux-works/taxonomy-research)
 
 ## Cores
 
 | Core | Writer | Target texts | Status |
 | --- | --- | --- | --- |
-| `developer-writer` | A strong developer writing technical publications | Blog articles, engineering write-ups | draft (usable prompt artifact; validation closed non-qualifying — see disposition) |
-| `blogger` | A blogger with a personal voice | Blog posts, newsletters | planned |
-| `article-writer` | A long-form article writer | Feature articles, essays | planned |
-| `marketing-writer` | A marketing writer | Marketing articles, landing copy | planned |
-
-Further cores for other purposes are added as separate directories under
-`cores/` with the same layout.
+| `developer-writer` | A strong developer writing technical publications | Technical articles, engineering write-ups | active (`<= 4 KiB` purified core; bare-profile A/B evaluated) |
+| `blogger` | A blogger with a personal voice | Blog posts, newsletters | researched (`docs/research/blog-posts.md`) |
+| `article-writer` | A long-form article writer | Feature articles, essays | researched (`docs/research/long-form-articles.md`) |
+| `marketing-writer` | A marketing writer | Marketing articles, landing copy | researched (`docs/research/marketing-articles.md`) |
 
 ## Layout
 
 ```
-cores/<core>/CORE.md          runtime plane: plain-language behavioral invariants, no IDs, no eval metadata
-cores/<core>/taxonomy.json    eval plane: stable contract IDs + readable keys + short descriptions
-cores/<core>/cases/           eval plane: labelled cases, readable keys only, no contract IDs; optional contrastive text pairs
-cores/<core>/word-choice.json eval plane: per-language canonical foreign terms and proper names admitted by the word-choice gate
-cores/<core>/reports/         eval plane: resolver coverage reports and comparison reports
+go.mod                          Go 1.25 stdlib-only module (zero third-party deps)
+cmd/semcore/                    unified Go CLI (gates, resolver, runtime loader, bare-profile A/B eval)
+internal/                       fail-closed gate packages, fixture verifier, runtime loader, bare A/B harness
+cores/<core>/CORE.md            runtime plane: <= 4 KiB plain-language invariants, zero IDs or eval metadata
+cores/<core>/taxonomy.json      eval plane: stable contract IDs + readable keys + concise <=300-char descriptions
+cores/<core>/cases/             eval plane: labelled positive/negative cases (readable keys only) + contrastive samples
+cores/<core>/word-choice.json   eval plane: per-language canonical foreign terms and exact proper names
+cores/<core>/reports/           eval plane: resolver coverage and blinded bare-profile A/B reports
 agents/skills/semantic-core-<core>/SKILL.md
-                               project-local role skill source; one body per core
-agents/skills/semantic-core-<core>/agent-skill.json
-                               skill package manifest (empty capabilities)
-Skillfile.json                 Curator declaration of the project skills (path source agents/, collection skills/*)
-Skillfile.lock.json            Curator lock of the declared skills (versioned)
-AGENTS.md                      canonical project instruction file for agent runtimes (versioned)
-docs/research/                writing best-practice research per target text kind
-docs/method.md                how to extract, test and compare a core
-fixtures/<corpus>/            pinned, offline-verifiable snapshot of originals + manifest.json
-tools/                        resolver and fail-closed gates (stdlib only, no third-party deps)
-tests/                        gate tests: a positive control and a known-violation negative control per gate
+                                project-local pure runtime skill (<= 2 KiB, zero eval-harness routing)
+agents/profiles/                minimal writer context packages (devwriter byte-copy + baseline)
+Skillfile.json, Skillfile.lock.json
+                                Curator skill declaration and lockfile
+AGENTS.md                       canonical project instruction file for agent runtimes
+docs/method.md                  two-plane method, extraction criterion, and mechanical gate bounds
+docs/eval.md                    improved taxonomy & bare-profile strong-model A/B evaluation contract
+docs/research/                  writing best-practice research and historical validation dispositions
+fixtures/<corpus>/              pinned, offline-verifiable snapshot of originals + manifest.json
 ```
 
-The full method — why a core stays small, the runtime/eval plane boundary,
-the resolver's fail-closed rules, the extraction criterion, and the
-comparison protocol requirements — is in [`docs/method.md`](docs/method.md).
+## Quick start (Go CLI)
 
-Project-local per-core skills and their context boundary are documented in
-[`docs/agent-skills.md`](docs/agent-skills.md).
+```bash
+# Run all deterministic offline gates (runtime plane + <=4KB/<=2KB budgets, cases, resolver, samples, profiles, fixtures)
+go run ./cmd/semcore check --project . --core developer-writer
 
-## Validation records
+# Load pure runtime CORE.md (zero eval metadata)
+go run ./cmd/semcore runtime --project . --core developer-writer
 
-The final [semantic-core validation disposition](docs/research/semantic-core-validation-disposition-20261011.md)
-records the non-qualifying v27 and C2 outcomes, the cancelled third taxonomy
-article, and the exact claims boundary.
+# Gate a Russian technical article for gratuitous foreign words
+go run ./cmd/semcore gate-word-choice path/to/article.md --language ru
 
-The bounded, non-qualifying C2 continuation outcome is recorded in
-[`docs/research/validation-pilot-t1-c2-20261010.md`](docs/research/validation-pilot-t1-c2-20261010.md).
+# Run full Go race test suite (zero live model calls)
+go vet ./... && go test -race -count=1 ./...
 
-## Working sequence per core
+# Offline dry-run of isolated bare-profile A/B evaluation (add --live to invoke provider CLIs)
+go run ./cmd/semcore eval run --suite <suite.json> --out /tmp/semcore-eval-out --core developer-writer
+```
 
-1. Research writing best practices for the target text kinds.
-2. Extract the semantic core into `CORE.md`.
-3. Write the eval taxonomy, cases, resolver and gates; prove each gate fails on
-   a known violation.
-4. Rewrite the original texts with the core and compare against the originals
-   under a stated protocol, reporting models, repetitions, controls and limits.
+## Documentation & validation records
 
-## Tools
-
-| Tool | Purpose | Run | Outputs |
-| --- | --- | --- | --- |
-| `git` | Author-signed history, PR delivery to `relux-works/semantic-cores` | `git status --short --branch` | `.git/` |
-| `curator` | Install the project skills declared in `Skillfile.json` and verify them against `Skillfile.lock.json` | `curator project resolve .`, `curator install .`, `curator status . --check` | `.agents/skills/`, `.codex/skills/` (ignored); `Skillfile.lock.json` (versioned) |
-| `tools/resolver.py` | Join readable case keys to taxonomy contract IDs and report coverage | `python3 tools/resolver.py cores/developer-writer` | JSON coverage report on stdout |
-| `tools/gate_runtime_plane.py` | Reject contract IDs and eval metadata in `CORE.md` | `python3 tools/gate_runtime_plane.py cores/developer-writer` | Gate result on stdout/stderr |
-| `tools/validate_cases.py` | Validate case shape and enforce readable keys only | `python3 tools/validate_cases.py cores/developer-writer/cases` | Gate result on stdout/stderr |
-| `tools/gate_word_choice.py` | Fail closed on gratuitous foreign words in a target-language text; admit only listed canonical terms, exactly-listed names, identifiers by shape, and blockquoted quotations; refuse unclosed fences and wrong-language texts | `python3 tools/gate_word_choice.py path/to/article.md --language ru` | Located violations and a measured foreign-word ratio on stdout/stderr; `--format json` for the report |
-| `tools/gate_case_samples.py` | Check the integrity of a core's contrastive controls: one language per pair, declared symptom present on the violating text and gone from the rewrite, figures and identifiers preserved, rewrite clean under the word-choice gate, more than one language and a held-out subject per case. It does not judge readability and is never run against an article | `python3 tools/gate_case_samples.py cores/developer-writer` | Located control defects and measured pair counts on stdout/stderr; `--format json` for the report |
-| `tools/evaluate_mutations.py` | Validate frozen whole-text mutation series, build editor-isolated contexts and exact-quote judge prompts (including bounded full-text judgment slices), derive only lossless ID-map shape artifacts, preflight authorized live calls, preserve attempts, and evaluate semantic judgments with per-class denominators | `python3 tools/evaluate_mutations.py validate-series --manifest <manifest> --runs-dir <runs>` | Fail-closed JSON validation/evaluation reports; live outputs belong outside tracked paths |
-| `tools/gate_profiles.py` | Validate the [writer context packages](docs/profiles.md), their exact manifests and identity lines, and the runtime CORE byte copy; every core change updates the copy in the same change | `python3 tools/gate_profiles.py` | Named defects on stderr; exits 1 on drift |
-| `tools/core_skills.py` | Discover per-core skills and load one runtime core; its link installer refuses with `CURATOR_DECLARED` while `Skillfile.json` exists | `python3 tools/core_skills.py runtime --project "$PWD" --core developer-writer` | Selected runtime context on stdout |
-| `tools/pin-blog-fixtures.sh` | Reproduce the offline blog corpus from an exact upstream commit | `tools/pin-blog-fixtures.sh <commit-hash>` | `fixtures/blog/` |
-| `tools/verify_fixtures.py` | Verify fixture inventory, pinned commit shape, sizes and SHA-256 hashes offline | `python3 tools/verify_fixtures.py fixtures/blog` | Verification result on stdout/stderr |
-| Python `unittest` | Exercise passing and fail-closed controls for every eval-plane gate | `python3 -m unittest discover -s tests` | Test result on stdout/stderr |
-
-Scratch output and temporary caches go under `$TMPDIR` or `/tmp` (never in tracked paths).
+- [`docs/method.md`](docs/method.md) — two-plane separation, extraction criterion, and deterministic gate specifications.
+- [`docs/eval.md`](docs/eval.md) — bare-profile strong-model A/B evaluation (`claude-opus-5-5`, `gpt-6.1-sol`, `gemini-4-argon-high` / `gemini-4-neon-xhigh`).
+- [`docs/profiles.md`](docs/profiles.md) — writer context packages and CORE.md byte-copy discipline.
+- [`docs/agent-skills.md`](docs/agent-skills.md) — per-core runtime skills and Curator lockfile workflow.
+- [`cores/developer-writer/reports/bare-profile-ab-20261130.md`](cores/developer-writer/reports/bare-profile-ab-20261130.md) — Round 1–3 bare-profile blinded A/B evaluation (`17` core wins, `1` baseline win, `0` ties across dual cross-family judges; `12/12` positive invariants; `7 -> 0` RU foreign-word violations), with representative Round 3 outputs in [`articles/developer-writer/bare-ab-20261130/`](articles/developer-writer/bare-ab-20261130/README.md).
+- [`docs/research/semantic-core-validation-disposition-20261011.md`](docs/research/semantic-core-validation-disposition-20261011.md) — historical non-qualifying disposition for the retired Oct 2026 v27/C2 validation campaign.
 
 ## Authors
 

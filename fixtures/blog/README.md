@@ -13,6 +13,6 @@ the Apache License, Version 2.0.
 Reproduce the snapshot from the pinned commit:
 
 ```bash
-tools/pin-blog-fixtures.sh 11e8ecbab8bede3c3df0f34b9361ee26e68c4762
-python3 tools/verify_fixtures.py fixtures/blog
+go run ./cmd/semcore pin-fixtures 11e8ecbab8bede3c3df0f34b9361ee26e68c4762 fixtures/blog
+go run ./cmd/semcore verify-fixtures fixtures/blog
 ```

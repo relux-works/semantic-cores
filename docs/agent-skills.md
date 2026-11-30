@@ -56,16 +56,15 @@ The runtime loader is the production entry point used by the documented
 workflow:
 
 ```bash
-python3 tools/core_skills.py runtime --project "$PWD" --core developer-writer
+go run ./cmd/semcore runtime --project "$PWD" --core developer-writer
 ```
 
 With no extra flags, it reads exactly the selected
 `cores/developer-writer/CORE.md`. Role guidance is opt-in and ordered by the
-caller. Replace the clearly marked placeholder below with an existing
-project-relative guidance file before running it:
+caller:
 
 ```bash
-python3 tools/core_skills.py runtime \
+go run ./cmd/semcore runtime \
   --project "$PWD" \
   --core developer-writer \
   --role-guidance path/to/existing-role-guidance.md
@@ -74,12 +73,13 @@ python3 tools/core_skills.py runtime \
 Evaluation loading is a separate explicit path for tools that need it:
 
 ```bash
-python3 tools/core_skills.py runtime \
+go run ./cmd/semcore runtime \
   --project "$PWD" \
   --core developer-writer \
   --evaluation --json
 ```
 
 The loader reports the paths it read in JSON and keeps evaluation documents
-out of the runtime `prompt` field. Callers that request evaluation receive the
-documents separately through the Python `RuntimeContext.evaluation` value.
+out of the runtime `prompt` field. `semcore gate-runtime-plane` scans both
+`CORE.md` (`<= 4096` bytes) and `SKILL.md` (`<= 2048` bytes) and refuses any
+eval-plane metadata or eval-protocol files inside the runtime skill directory.

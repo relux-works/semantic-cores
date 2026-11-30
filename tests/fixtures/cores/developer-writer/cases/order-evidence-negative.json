@@ -1,9 +1,0 @@
-{
-  "id": "order-evidence-negative",
-  "label": "negative",
-  "taxonomy": ["order-evidence"],
-  "prompt": "State the retry recommendation first and omit the observed failure and measured limit that would support it.",
-  "expected": {
-    "judgment": "violates"
-  }
-}

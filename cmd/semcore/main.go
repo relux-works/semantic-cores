@@ -1,0 +1,749 @@
+// Command semcore provides deterministic offline gates, runtime core loading,
+// and bare-profile A/B evaluation for relux-works/semantic-cores.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/relux-works/semantic-cores/internal/cases"
+	"github.com/relux-works/semantic-cores/internal/casesamples"
+	"github.com/relux-works/semantic-cores/internal/eval"
+	"github.com/relux-works/semantic-cores/internal/fixtures"
+	"github.com/relux-works/semantic-cores/internal/profiles"
+	"github.com/relux-works/semantic-cores/internal/resolver"
+	"github.com/relux-works/semantic-cores/internal/runtimeplane"
+	"github.com/relux-works/semantic-cores/internal/skills"
+	"github.com/relux-works/semantic-cores/internal/wordchoice"
+)
+
+func main() {
+	os.Exit(run(os.Args[1:]))
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, `semcore — Semantic Cores CLI (Go stdlib)
+
+Usage:
+  semcore check [--project DIR] [--core NAME]
+  semcore gate-runtime-plane [CORE_PATH] [--max-bytes N] [--skill-dir DIR] [--max-skill-bytes N]
+  semcore validate-cases [CASES_DIR]
+  semcore resolver [CORE_PATH] [--output FILE]
+  semcore gate-word-choice <TEXT_FILE> --language LANG [--core CORE] [--format text|json]
+  semcore gate-case-samples [CORE_PATH] [--format text|json]
+  semcore gate-profiles [--project DIR]
+  semcore verify-fixtures [FIXTURE_DIR]
+  semcore pin-fixtures <COMMIT> [OUTPUT_DIR]
+  semcore runtime [--project DIR] [--core NAME] [--role-guidance FILE]... [--evaluation] [--json]
+  semcore discover [--project DIR]
+  semcore eval run --suite FILE --out DIR [--core CORE] [--harnesses claude,codex,agy] [--live] [--timeout 10m]
+  semcore eval judge --run-dir DIR --harness claude|codex|agy [--model M] [--effort E] [--live]
+  semcore eval report --run-dir DIR [--out FILE]`)
+}
+
+func run(args []string) int {
+	if len(args) == 0 {
+		usage()
+		return 2
+	}
+	switch args[0] {
+	case "check":
+		return cmdCheck(args[1:])
+	case "gate-runtime-plane":
+		return cmdGateRuntimePlane(args[1:])
+	case "validate-cases":
+		return cmdValidateCases(args[1:])
+	case "resolver":
+		return cmdResolver(args[1:])
+	case "gate-word-choice":
+		return cmdGateWordChoice(args[1:])
+	case "gate-case-samples":
+		return cmdGateCaseSamples(args[1:])
+	case "gate-profiles":
+		return cmdGateProfiles(args[1:])
+	case "verify-fixtures":
+		return cmdVerifyFixtures(args[1:])
+	case "pin-fixtures":
+		return cmdPinFixtures(args[1:])
+	case "runtime", "load":
+		return cmdRuntime(args[1:])
+	case "discover":
+		return cmdDiscover(args[1:])
+	case "eval":
+		return cmdEval(args[1:])
+	case "-h", "--help", "help":
+		usage()
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "unknown subcommand %q\n", args[0])
+		usage()
+		return 2
+	}
+}
+
+func cmdCheck(args []string) int {
+	fs := flag.NewFlagSet("check", flag.ContinueOnError)
+	proj := fs.String("project", ".", "project root")
+	coreName := fs.String("core", "developer-writer", "core name")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	coreDir := filepath.Join(*proj, "cores", *coreName)
+	coreFile := filepath.Join(coreDir, "CORE.md")
+	skillDir := filepath.Join(*proj, "agents", "skills", "semantic-core-"+*coreName)
+
+	viols, coreBytes, err := runtimeplane.GateCore(coreFile, runtimeplane.DefaultCoreMaxBytes)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if len(viols) > 0 {
+		for _, v := range viols {
+			fmt.Fprintln(os.Stderr, v.Format())
+		}
+		return 1
+	}
+	fmt.Printf("OK: runtime plane clean: %s (%d/%d bytes)\n", coreFile, coreBytes, runtimeplane.DefaultCoreMaxBytes)
+
+	if _, statErr := os.Stat(skillDir); statErr == nil {
+		sv, sb, err := runtimeplane.GateSkill(skillDir, runtimeplane.DefaultSkillMaxBytes)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if len(sv) > 0 {
+			for _, v := range sv {
+				fmt.Fprintln(os.Stderr, v.Format())
+			}
+			return 1
+		}
+		fmt.Printf("OK: runtime skill clean: %s (%d/%d bytes)\n", filepath.Join(skillDir, "SKILL.md"), sb, runtimeplane.DefaultSkillMaxBytes)
+	}
+
+	caseList, err := cases.ValidateDir(filepath.Join(coreDir, "cases"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("OK: validated %d case files\n", len(caseList))
+
+	rep, err := resolver.Resolve(coreDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("OK: resolver coverage %s (%d invariants)\n", rep.Coverage.CompleteRatio, rep.RuntimeInvariantCount)
+
+	csRep, err := casesamples.Gate(coreDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if len(csRep.Violations) > 0 {
+		for _, v := range csRep.Violations {
+			fmt.Fprintln(os.Stderr, v.Format())
+		}
+		return 1
+	}
+	fmt.Printf("OK: contrastive controls hold: %s\n", csRep.Summary())
+
+	if err := profiles.Gate(*proj); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println("OK: writer profile packages match; CORE.md bytes identical")
+
+	fixDir := filepath.Join(*proj, "fixtures", "blog")
+	if _, statErr := os.Stat(fixDir); statErr == nil {
+		res, err := fixtures.Verify(fixDir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		fmt.Printf("OK: verified %d fixtures at pinned commit %s\n", res.Count, res.PinnedCommit)
+	}
+
+	rt, err := skills.LoadRuntimeContext(*proj, *coreName, nil, false)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("OK: runtime loader read %d file (%d bytes)\n", len(rt.LoadedPaths), len(rt.Prompt()))
+	return 0
+}
+
+func cmdGateRuntimePlane(args []string) int {
+	fs := flag.NewFlagSet("gate-runtime-plane", flag.ContinueOnError)
+	maxBytes := fs.Int("max-bytes", runtimeplane.DefaultCoreMaxBytes, "max allowed CORE.md bytes")
+	skillDir := fs.String("skill-dir", "", "optional runtime skill directory to scan")
+	maxSkillBytes := fs.Int("max-skill-bytes", runtimeplane.DefaultSkillMaxBytes, "max allowed SKILL.md bytes")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	target := "cores/developer-writer"
+	if fs.NArg() > 0 {
+		target = fs.Arg(0)
+	}
+	coreFile := runtimeplane.ResolveCoreFile(target)
+	viols, size, err := runtimeplane.GateCore(coreFile, *maxBytes)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if *skillDir != "" {
+		sv, _, err := runtimeplane.GateSkill(*skillDir, *maxSkillBytes)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		viols = append(viols, sv...)
+	}
+	if len(viols) > 0 {
+		for _, v := range viols {
+			fmt.Fprintln(os.Stderr, v.Format())
+		}
+		return 1
+	}
+	fmt.Printf("OK: runtime plane clean: %s (%d/%d bytes)\n", coreFile, size, *maxBytes)
+	return 0
+}
+
+func cmdValidateCases(args []string) int {
+	fs := flag.NewFlagSet("validate-cases", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	dir := "cores/developer-writer/cases"
+	if fs.NArg() > 0 {
+		dir = fs.Arg(0)
+	}
+	list, err := cases.ValidateDir(dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("OK: validated %d case files\n", len(list))
+	return 0
+}
+
+func cmdResolver(args []string) int {
+	fs := flag.NewFlagSet("resolver", flag.ContinueOnError)
+	outPath := fs.String("output", "", "also write JSON coverage report to path")
+	var reordered, pos []string
+	for i := 0; i < len(args); i++ {
+		if strings.HasPrefix(args[i], "-") {
+			reordered = append(reordered, args[i])
+			if !strings.Contains(args[i], "=") && i+1 < len(args) {
+				i++
+				reordered = append(reordered, args[i])
+			}
+		} else {
+			pos = append(pos, args[i])
+		}
+	}
+	if err := fs.Parse(reordered); err != nil {
+		return 2
+	}
+	target := "cores/developer-writer"
+	if len(pos) > 0 {
+		target = pos[0]
+	}
+	rep, err := resolver.Resolve(resolver.ResolveCoreDir(target))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	data, err := json.MarshalIndent(rep, "", "  ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	data = append(data, '\n')
+	if *outPath != "" {
+		if err := os.WriteFile(*outPath, data, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "REPORT_WRITE_ERROR: %s: %v\n", *outPath, err)
+			return 1
+		}
+	}
+	fmt.Print(string(data))
+	return 0
+}
+
+func cmdGateWordChoice(args []string) int {
+	fs := flag.NewFlagSet("gate-word-choice", flag.ContinueOnError)
+	lang := fs.String("language", "", "target language (en, ru, uk, hy, ka)")
+	core := fs.String("core", "cores/developer-writer", "core directory or name")
+	format := fs.String("format", "text", "output format: text or json")
+	// Allow positional file either before or after flags.
+	var reordered []string
+	var pos []string
+	for i := 0; i < len(args); i++ {
+		if strings.HasPrefix(args[i], "-") {
+			reordered = append(reordered, args[i])
+			if !strings.Contains(args[i], "=") && i+1 < len(args) {
+				i++
+				reordered = append(reordered, args[i])
+			}
+		} else {
+			pos = append(pos, args[i])
+		}
+	}
+	if err := fs.Parse(reordered); err != nil {
+		return 2
+	}
+	if len(pos) == 0 || *lang == "" {
+		fmt.Fprintln(os.Stderr, "usage: semcore gate-word-choice <TEXT_FILE> --language LANG [--core CORE] [--format text|json]")
+		return 2
+	}
+	rep, err := wordchoice.GateFile(pos[0], *lang, resolver.ResolveCoreDir(*core))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if *format == "json" {
+		data, _ := json.MarshalIndent(rep, "", "  ")
+		fmt.Println(string(data))
+	} else if len(rep.Violations) > 0 {
+		for _, v := range rep.Violations {
+			fmt.Fprintln(os.Stderr, v.Format(pos[0]))
+		}
+		fmt.Fprintf(os.Stderr, "summary: %s\n", rep.Summary())
+	} else {
+		fmt.Printf("OK: word choice clean: %s (%s)\n", pos[0], rep.Summary())
+	}
+	if len(rep.Violations) > 0 {
+		return 1
+	}
+	return 0
+}
+
+func cmdGateCaseSamples(args []string) int {
+	fs := flag.NewFlagSet("gate-case-samples", flag.ContinueOnError)
+	format := fs.String("format", "text", "text or json")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	target := "cores/developer-writer"
+	if fs.NArg() > 0 {
+		target = fs.Arg(0)
+	}
+	rep, err := casesamples.Gate(resolver.ResolveCoreDir(target))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if *format == "json" {
+		data, _ := json.MarshalIndent(rep, "", "  ")
+		fmt.Println(string(data))
+	} else if len(rep.Violations) > 0 {
+		for _, v := range rep.Violations {
+			fmt.Fprintln(os.Stderr, v.Format())
+		}
+		fmt.Fprintf(os.Stderr, "summary: %s\n", rep.Summary())
+	} else {
+		fmt.Printf("OK: contrastive controls hold: %s\n", rep.Summary())
+	}
+	if len(rep.Violations) > 0 {
+		return 1
+	}
+	return 0
+}
+
+func cmdGateProfiles(args []string) int {
+	fs := flag.NewFlagSet("gate-profiles", flag.ContinueOnError)
+	proj := fs.String("project", ".", "project root")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if err := profiles.Gate(*proj); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println("OK: writer profile packages match; CORE.md bytes identical")
+	return 0
+}
+
+func cmdVerifyFixtures(args []string) int {
+	fs := flag.NewFlagSet("verify-fixtures", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	dir := "fixtures/blog"
+	if fs.NArg() > 0 {
+		dir = fs.Arg(0)
+	}
+	res, err := fixtures.Verify(dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("OK: verified %d fixtures at pinned commit %s\n", res.Count, res.PinnedCommit)
+	return 0
+}
+
+func cmdPinFixtures(args []string) int {
+	fs := flag.NewFlagSet("pin-fixtures", flag.ContinueOnError)
+	repo := fs.String("repo", "https://github.com/relux-works/blog", "source repository URL")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "usage: semcore pin-fixtures [--repo URL] <40-char-commit> [output-dir]")
+		return 2
+	}
+	outDir := "fixtures/blog"
+	if fs.NArg() > 1 {
+		outDir = fs.Arg(1)
+	}
+	count, err := fixtures.PinBlog(*repo, fs.Arg(0), outDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("OK: pinned %d fixtures from %s@%s into %s\n", count, *repo, fs.Arg(0), outDir)
+	return 0
+}
+
+type multiFlag []string
+
+func (m *multiFlag) String() string { return strings.Join(*m, ",") }
+func (m *multiFlag) Set(v string) error {
+	*m = append(*m, v)
+	return nil
+}
+
+func cmdRuntime(args []string) int {
+	fs := flag.NewFlagSet("runtime", flag.ContinueOnError)
+	proj := fs.String("project", ".", "project root")
+	coreName := fs.String("core", skills.DefaultCore, "core name")
+	var guidance multiFlag
+	fs.Var(&guidance, "role-guidance", "optional role guidance file (repeatable)")
+	includeEval := fs.Bool("evaluation", false, "explicitly load evaluation documents")
+	asJSON := fs.Bool("json", false, "output JSON metadata")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rt, err := skills.LoadRuntimeContext(*proj, *coreName, guidance, *includeEval)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if *asJSON {
+		payload := map[string]any{
+			"core":              rt.Core.Name,
+			"runtime_path":      rt.Core.RuntimePath,
+			"role_guidance":     rt.RoleGuidance,
+			"evaluation_opt_in": rt.Evaluation != nil,
+			"loaded_paths":      rt.LoadedPaths,
+			"prompt":            rt.Prompt(),
+		}
+		data, _ := json.MarshalIndent(payload, "", "  ")
+		fmt.Println(string(data))
+		return 0
+	}
+	p := rt.Prompt()
+	if !strings.HasSuffix(p, "\n") {
+		p += "\n"
+	}
+	fmt.Print(p)
+	return 0
+}
+
+func cmdDiscover(args []string) int {
+	fs := flag.NewFlagSet("discover", flag.ContinueOnError)
+	proj := fs.String("project", ".", "project root")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	cores, err := skills.DiscoverCores(*proj)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	srcs, err := skills.DiscoverSkillSources(*proj)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	names := make([]string, len(cores))
+	for i, c := range cores {
+		names[i] = c.Name
+	}
+	data, _ := json.MarshalIndent(map[string]any{"cores": names, "skills": srcs}, "", "  ")
+	fmt.Println(string(data))
+	return 0
+}
+
+func cmdEval(args []string) int {
+	if len(args) == 0 {
+		usage()
+		return 2
+	}
+	switch args[0] {
+	case "run":
+		return cmdEvalRun(args[1:])
+	case "judge":
+		return cmdEvalJudge(args[1:])
+	case "report":
+		return cmdEvalReport(args[1:])
+	default:
+		fmt.Fprintf(os.Stderr, "unknown eval subcommand %q\n", args[0])
+		return 2
+	}
+}
+
+func parseRosterFilter(filter string) ([]eval.Spec, error) {
+	all := eval.DefaultRoster()
+	if strings.TrimSpace(filter) == "" || filter == "all" {
+		return all, nil
+	}
+	byName := make(map[eval.Harness]eval.Spec, len(all))
+	for _, s := range all {
+		byName[s.Harness] = s
+	}
+	var out []eval.Spec
+	for _, tok := range strings.Split(filter, ",") {
+		h := eval.Harness(strings.TrimSpace(tok))
+		spec, ok := byName[h]
+		if !ok {
+			return nil, fmt.Errorf("UNSUPPORTED_HARNESS: %q", tok)
+		}
+		out = append(out, spec)
+	}
+	return out, nil
+}
+
+func cmdEvalRun(args []string) int {
+	fs := flag.NewFlagSet("eval run", flag.ContinueOnError)
+	suitePath := fs.String("suite", "", "path to JSON benchmark suite")
+	outDir := fs.String("out", "", "isolated output directory (outside tracked paths)")
+	core := fs.String("core", "cores/developer-writer", "core directory or name")
+	harnesses := fs.String("harnesses", "claude,codex,agy", "comma-separated harnesses")
+	live := fs.Bool("live", false, "explicit opt-in to run live provider CLIs")
+	timeout := fs.Duration("timeout", 10*time.Minute, "per-call timeout")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *suitePath == "" || *outDir == "" {
+		fmt.Fprintln(os.Stderr, "usage: semcore eval run --suite FILE --out DIR [--core CORE] [--harnesses claude,codex,agy] [--live]")
+		return 2
+	}
+	raw, err := os.ReadFile(*suitePath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	var suite eval.Suite
+	if err := json.Unmarshal(raw, &suite); err != nil {
+		fmt.Fprintf(os.Stderr, "SUITE_INVALID: %v\n", err)
+		return 1
+	}
+	roster, err := parseRosterFilter(*harnesses)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	manifest, _, err := eval.RunSuite(context.Background(), eval.RunOptions{
+		CoreDir: resolver.ResolveCoreDir(*core),
+		Suite:   suite,
+		Roster:  roster,
+		OutDir:  *outDir,
+		Live:    *live,
+		Timeout: *timeout,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("OK: eval run complete (live=%t, records=%d, out=%s)\n", manifest.Live, len(manifest.Records), *outDir)
+	return 0
+}
+
+func cmdEvalJudge(args []string) int {
+	fs := flag.NewFlagSet("eval judge", flag.ContinueOnError)
+	runDir := fs.String("run-dir", "", "eval run output directory")
+	harnessStr := fs.String("harness", "claude", "judge harness (claude, codex, agy)")
+	model := fs.String("model", "", "override judge model (defaults to roster default)")
+	effort := fs.String("effort", "", "override judge effort")
+	live := fs.Bool("live", false, "explicit opt-in to invoke judge CLI")
+	timeout := fs.Duration("timeout", 10*time.Minute, "per-judge-call timeout")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *runDir == "" {
+		fmt.Fprintln(os.Stderr, "usage: semcore eval judge --run-dir DIR --harness claude|codex|agy [--live]")
+		return 2
+	}
+	roster, err := parseRosterFilter(*harnessStr)
+	if err != nil || len(roster) != 1 {
+		fmt.Fprintf(os.Stderr, "invalid judge harness %q\n", *harnessStr)
+		return 1
+	}
+	spec := roster[0]
+	if *model != "" {
+		spec.Model = *model
+	}
+	if *effort != "" {
+		spec.Effort = *effort
+	}
+	if err := eval.ValidateSpec(spec); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+
+	packetsDir := filepath.Join(*runDir, "judge-packets")
+	entries, err := os.ReadDir(packetsDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	judged := 0
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
+			continue
+		}
+		pairID := strings.TrimSuffix(e.Name(), ".md")
+		packetBytes, err := os.ReadFile(filepath.Join(packetsDir, e.Name()))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		plan, err := eval.PrepareIsolation(spec, eval.ArmBaseline, "", string(packetBytes), "", "")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if !*live {
+			_ = plan.Cleanup()
+			judged++
+			continue
+		}
+		res, execErr := eval.Execute(context.Background(), plan, *timeout)
+		_ = plan.Cleanup()
+		if execErr != nil {
+			fmt.Fprintf(os.Stderr, "JUDGE_EXEC_FAILED (%s): %v\n", pairID, execErr)
+			return 1
+		}
+		rawOut, err := eval.ExtractText(spec.Harness, res)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "JUDGE_EXTRACT_FAILED (%s): %v\n", pairID, err)
+			return 1
+		}
+		// Strip accidental outer JSON fences if a model wraps JSON.
+		cleaned := strings.TrimSpace(rawOut)
+		if strings.HasPrefix(cleaned, "```") {
+			lines := strings.Split(cleaned, "\n")
+			if len(lines) >= 3 && strings.HasPrefix(lines[len(lines)-1], "```") {
+				cleaned = strings.Join(lines[1:len(lines)-1], "\n")
+			}
+		}
+		var score eval.JudgeScore
+		if err := json.Unmarshal([]byte(cleaned), &score); err != nil {
+			fmt.Fprintf(os.Stderr, "JUDGE_JSON_INVALID (%s): %v\nraw:\n%s\n", pairID, err, rawOut)
+			return 1
+		}
+		score.PairID = pairID
+		score.JudgeHarness = string(spec.Harness)
+		score.JudgeModel = spec.Model
+		outPath := filepath.Join(*runDir, "judgments", fmt.Sprintf("%s__by-%s.json", pairID, spec.Harness))
+		if err := eval.WriteJSON0600(outPath, score); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		judged++
+	}
+	fmt.Printf("OK: judge complete (live=%t, pairs=%d, judge=%s/%s)\n", *live, judged, spec.Harness, spec.Model)
+	return 0
+}
+
+func cmdEvalReport(args []string) int {
+	fs := flag.NewFlagSet("eval report", flag.ContinueOnError)
+	runDir := fs.String("run-dir", "", "eval run output directory")
+	outFile := fs.String("out", "", "optional markdown report output path")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *runDir == "" {
+		fmt.Fprintln(os.Stderr, "usage: semcore eval report --run-dir DIR [--out FILE]")
+		return 2
+	}
+	mData, err := os.ReadFile(filepath.Join(*runDir, "manifest.json"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	var manifest eval.RunManifest
+	if err := json.Unmarshal(mData, &manifest); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	kData, err := os.ReadFile(filepath.Join(*runDir, "blind-key.json"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	var key eval.BlindKey
+	if err := json.Unmarshal(kData, &key); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	assignByPair := make(map[string]eval.BlindAssignment, len(key.Assignments))
+	for _, a := range key.Assignments {
+		assignByPair[a.PairID] = a
+	}
+	mechByKey := make(map[string]eval.MechanicalMetrics, len(manifest.Records))
+	for _, r := range manifest.Records {
+		mechByKey[r.PairID+"|"+string(r.Arm)] = r.Mechanical
+	}
+	jEntries, err := os.ReadDir(filepath.Join(*runDir, "judgments"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	var pairs []eval.UnblindedPair
+	for _, e := range jEntries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		jData, err := os.ReadFile(filepath.Join(*runDir, "judgments", e.Name()))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		var score eval.JudgeScore
+		if err := json.Unmarshal(jData, &score); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		assign, ok := assignByPair[score.PairID]
+		if !ok {
+			fmt.Fprintf(os.Stderr, "UNKNOWN_PAIR: %s\n", score.PairID)
+			return 1
+		}
+		invCount := len(score.ArmAScores)
+		if len(score.ArmBScores) > invCount {
+			invCount = len(score.ArmBScores)
+		}
+		up, err := eval.Unblind(assign, score, mechByKey[score.PairID+"|baseline"], mechByKey[score.PairID+"|core"], invCount)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		pairs = append(pairs, up)
+	}
+	md := eval.RenderMarkdownReport("Blinded Bare-Profile A/B Report — "+manifest.SuiteName, pairs)
+	if *outFile != "" {
+		if err := os.WriteFile(*outFile, []byte(md), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
+	fmt.Print(md)
+	return 0
+}

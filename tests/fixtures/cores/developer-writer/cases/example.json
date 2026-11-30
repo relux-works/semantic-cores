@@ -1,9 +1,0 @@
-{
-  "id": "preserve-retry-policy",
-  "label": "positive",
-  "taxonomy": ["preserve-technical-content"],
-  "prompt": "Restate the retry policy without changing its technical meaning.",
-  "expected": {
-    "judgment": "preserved"
-  }
-}

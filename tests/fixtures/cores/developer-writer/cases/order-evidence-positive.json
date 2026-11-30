@@ -1,9 +1,0 @@
-{
-  "id": "order-evidence-positive",
-  "label": "positive",
-  "taxonomy": ["order-evidence"],
-  "prompt": "Explain a retry policy by showing the observed failure and measured limit before drawing the recommendation.",
-  "expected": {
-    "judgment": "satisfies"
-  }
-}

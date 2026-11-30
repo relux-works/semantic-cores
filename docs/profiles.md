@@ -29,8 +29,8 @@ whitespace. From the repository root:
 
 ```bash
 cp cores/developer-writer/CORE.md agents/profiles/semantic-cores-devwriter/context/CORE.md
-python3 tools/gate_profiles.py
-python3 -m unittest discover -s tests
+go run ./cmd/semcore gate-profiles
+go test -race -count=1 ./...
 ```
 
 The gate exits 0 for matching packages and 1 with a named defect for drift,
