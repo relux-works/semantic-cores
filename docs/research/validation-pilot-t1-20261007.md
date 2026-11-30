@@ -11,7 +11,7 @@ pilot-ineligible for core qualification.
 
 | Field | Value |
 | --- | --- |
-| Output root | `/Users/alexis/src/semantic-cores/.temp/PILOT-T1-TASK-261005-3avqf4-20261007` (new; first use) |
+| Output root | `.temp/PILOT-T1-TASK-261005-3avqf4-20261007` (new; first use) |
 | Freeze time | 2026-10-07T11:09:05Z |
 | `manifest_sha256` | `3e6b0b59d85e5e82505f9a51ea49b4749e240012c1ae6d4d08ec9bddd1b0d0b5` |
 | Planned slots | 73 (author 3, fact_inventory 6, labeller_L1 6, labeller_L2 6, editor 12, preservation_auditor 16, oracle 24) |

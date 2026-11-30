@@ -17,7 +17,7 @@ was changed.
 
 ## Deterministic archive selection
 
-Source archive: `/Users/alexis/Downloads/blog-articles copy.zip`
+Source archive: `<local-archive>/blog-articles copy.zip`
 
 Archive SHA-256:
 `71e358581cd82f29132325715ac6a6219837e6221928c92e6cd6b28dd31927df`
@@ -200,7 +200,7 @@ Each command was run as a standalone process; exits below are the actual exits.
 
 | Command | Exit | Result |
 | --- | ---: | --- |
-| `unzip -tq '/Users/alexis/Downloads/blog-articles copy.zip'` | 0 | Archive integrity passed. |
+| `unzip -tq '<local-archive>/blog-articles copy.zip'` | 0 | Archive integrity passed. |
 | Independent ZIP selector scan | 0 | 683 Markdown / 682 dated / 1 fallback; selected paths and tie-break above. |
 | Clean-worktree offline validator against ZIP staging and accepted rewrites | 0 | Exactly two rewrites; URLs/code preserved; ledgers 16/16 and 27/27; number contexts 2/2 and 9/9. |
 | Post-materialization offline validator without the clean-tree assertion | 0 | The two tracked article bytes passed the same source, URL, code, ledger, heading, evidence, and isolation checks. |

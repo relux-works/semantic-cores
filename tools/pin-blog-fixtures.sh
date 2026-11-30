@@ -144,7 +144,7 @@ the Apache License, Version 2.0.
 Reproduce the snapshot from the pinned commit:
 
 ```bash
-.scripts/pin-blog-fixtures.sh {commit}
+tools/pin-blog-fixtures.sh {commit}
 python3 tools/verify_fixtures.py fixtures/blog
 ```
 """,

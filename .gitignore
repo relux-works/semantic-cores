@@ -1,12 +1,15 @@
-# Local task-board and agent runtime state
+# Local board, Axiloom, and agent runtime state
+.axiloom.json
+.axiloom-hooks.json
 .task-board/
 task-board.config.json
 task-board.config.json.mutation.lock
+LOGBOOK.md
 .agents/
 .codex/
 .claude/
 .roles/
-# Project-local per-core skill sources and the project instruction source are versioned;
+# Project-local per-core skill and profile sources are versioned;
 # generated agent surfaces remain ignored.
 agents/*
 !agents/
@@ -15,14 +18,9 @@ agents/skills/*
 !agents/skills/**
 !agents/profiles/
 !agents/profiles/**
-!agents/instructions/
-agents/instructions/*
-!agents/instructions/PROJECT.md
 AGENTS*.md
-CLAUDE*.md
-# Root instruction entrypoints are versioned links to agents/instructions/PROJECT.md.
 !/AGENTS.md
-!/CLAUDE.md
+CLAUDE*.md
 GEMINI.md
 QWEN.md
 .cursor/

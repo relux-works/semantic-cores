@@ -11,7 +11,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPOSITORY_ROOT / "fixtures" / "blog"
-PIN_SCRIPT = REPOSITORY_ROOT / ".scripts" / "pin-blog-fixtures.sh"
+PIN_SCRIPT = REPOSITORY_ROOT / "tools" / "pin-blog-fixtures.sh"
 
 
 def run_verifier(fixture_root: Path) -> subprocess.CompletedProcess[str]:

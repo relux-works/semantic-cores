@@ -37,7 +37,7 @@ Its record SHA-256 is
 
 | Frozen item | Binding |
 |---|---|
-| C1 output root | `/Users/alexis/src/semantic-cores/.temp/PILOT-T1-TASK-261005-3avqf4-20261007-C1` |
+| C1 output root | `.temp/PILOT-T1-TASK-261005-3avqf4-20261007-C1` |
 | C1 manifest | `31c77ffb1ac7b78c6f6e1f37e6ab5dd7e70ec570826032b5bb5791e2d4767008` |
 | Parent manifest | `3e6b0b59d85e5e82505f9a51ea49b4749e240012c1ae6d4d08ec9bddd1b0d0b5` |
 | Parent final ledger | `8cfbe1efa4e862ffa1e0ba12711d08a7ecf3b6736a133798fb35ae256daed2cd` |

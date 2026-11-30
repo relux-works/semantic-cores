@@ -48,23 +48,7 @@ directory and matching skill directory.
 
 ## Project instructions
 
-The project instruction source is `agents/instructions/PROJECT.md`, which is
-versioned. The root `AGENTS.md` (Codex) and `CLAUDE.md` (Claude) are versioned
-relative links to it, so every checkout, including task-board Story worktrees,
-gives agents the same instructions from one source.
-
-## Local residue from the previous agent runtime
-
-Checkouts set up with the shared local agent runtime (`agents-infra setup
-local`) keep files that are neither instruction nor skill surfaces and that
-Curator does not own: `.claude/settings.json` (a link into
-`.agents/.configs/`), `.claude/settings.local.json`, `.codex/hooks.json`,
-`.codex/rules/`, the rest of `.agents/` and `.local/bin/`. They are left in
-place for a later cleanup. Do not re-run `agents-infra setup local` in a
-Curator-installed checkout: it regenerates the old instruction chain
-(`.claude/CLAUDE.md`, `.claude/instructions`, `.codex/AGENTS.md`) and its own
-skill links, which loads the project instructions twice and adds unmanaged
-entries under Curator-owned directories.
+Root `AGENTS.md` is the single canonical versioned instruction file for agent runtimes in this repository. Do not add `CLAUDE.md` or `GEMINI.md`.
 
 ## Context paths
 
