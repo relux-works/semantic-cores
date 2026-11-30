@@ -44,7 +44,11 @@ Usage:
   semcore discover [--project DIR]
   semcore eval run --suite FILE --out DIR [--core CORE] [--harnesses claude,codex,agy] [--live] [--timeout 10m]
   semcore eval judge --run-dir DIR --harness claude|codex|agy [--model M] [--effort E] [--live]
-  semcore eval report --run-dir DIR [--out FILE]`)
+  semcore eval report --run-dir DIR [--out FILE]
+  semcore markers tag [--core CORE] [--prefix DW] [--out FILE]
+  semcore markers verify --response FILE [--core CORE] [--prefix DW] [--arm tagged-seg]
+  semcore markers run --out DIR [--suite FILE] [--core CORE] [--prefix DW] [--harnesses claude,codex] [--live]
+  semcore markers review --run-dir DIR --harness claude|codex [--live]`)
 }
 
 func run(args []string) int {
@@ -77,6 +81,8 @@ func run(args []string) int {
 		return cmdDiscover(args[1:])
 	case "eval":
 		return cmdEval(args[1:])
+	case "markers":
+		return cmdMarkers(args[1:])
 	case "-h", "--help", "help":
 		usage()
 		return 0

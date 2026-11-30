@@ -186,6 +186,15 @@ func (p *IsolationPlan) Cleanup() error {
 // PrepareIsolation builds an ephemeral 0700 bare-profile directory outside $HOME
 // and outside any Git repository, returning an executable IsolationPlan.
 func PrepareIsolation(spec Spec, arm Arm, coreText, userPrompt, realHome, tmpBase string) (*IsolationPlan, error) {
+	return PrepareIsolationWithBase(spec, arm, baseSystemInstruction, coreText, userPrompt, realHome, tmpBase)
+}
+
+// PrepareIsolationWithBase is identical to PrepareIsolation but allows callers
+// (such as segmented marker diagnostics) to supply a tailored neutral base prompt.
+func PrepareIsolationWithBase(spec Spec, arm Arm, baseSys, coreText, userPrompt, realHome, tmpBase string) (*IsolationPlan, error) {
+	if strings.TrimSpace(baseSys) == "" {
+		baseSys = baseSystemInstruction
+	}
 	if err := ValidateSpec(spec); err != nil {
 		return nil, err
 	}
@@ -245,9 +254,9 @@ func PrepareIsolation(spec Spec, arm Arm, coreText, userPrompt, realHome, tmpBas
 
 	switch spec.Harness {
 	case HarnessClaude:
-		sysPrompt := baseSystemInstruction
+		sysPrompt := baseSys
 		if arm == ArmCore {
-			sysPrompt = baseSystemInstruction + "\n\nApply these writing invariants strictly:\n\n" + coreText
+			sysPrompt = baseSys + "\n\nApply these writing invariants strictly:\n\n" + coreText
 		}
 		plan.Binary = "claude"
 		plan.Args = []string{
@@ -306,7 +315,7 @@ func PrepareIsolation(spec Spec, arm Arm, coreText, userPrompt, realHome, tmpBas
 			"--json",
 			"-",
 		}
-		plan.stdinText = baseSystemInstruction + "\n\n" + userPrompt
+		plan.stdinText = baseSys + "\n\n" + userPrompt
 
 	case HarnessAgy:
 		geminiDir := filepath.Join(scratch, "gemini-dir")
@@ -336,7 +345,7 @@ func PrepareIsolation(spec Spec, arm Arm, coreText, userPrompt, realHome, tmpBas
 		overrides["ANTIGRAVITY_APP_DATA_DIR"] = appDataDir
 		overrides["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
 		plan.Binary = "agy"
-		fullPrompt := baseSystemInstruction + "\n\n" + userPrompt
+		fullPrompt := baseSys + "\n\n" + userPrompt
 		plan.Args = []string{
 			"--gemini_dir", geminiDir,
 			"--disable-slash-commands",
