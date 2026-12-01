@@ -531,15 +531,18 @@ func cmdEvalRun(args []string) int {
 	suitePath := fs.String("suite", "", "path to JSON benchmark suite")
 	outDir := fs.String("out", "", "isolated output directory (outside tracked paths)")
 	core := fs.String("core", "cores/developer-writer", "core directory or name")
-	harnesses := fs.String("harnesses", "claude,codex,agy", "comma-separated harnesses")
-	rosterMode := fs.String("roster", "default", "roster preset: default (3-harness) or full (8 current-gen models)")
-	live := fs.Bool("live", false, "explicit opt-in to run live provider CLIs")
-	timeout := fs.Duration("timeout", 10*time.Minute, "per-call timeout")
+	harnesses := fs.String("harnesses", "all", "comma-separated harnesses (all, claude, codex, agy, local/openai-compat)")
+	rosterMode := fs.String("roster", "default", "roster preset: default (3), full (8), extension (5: 4 Gemini-4 + local), full13 (13)")
+	localURL := fs.String("local-url", eval.DefaultLocalURL, "OpenAI-compatible /v1/chat/completions endpoint for local harness")
+	localNoThink := fs.Bool("local-no-think", false, "pass chat_template_kwargs.enable_thinking=false to local OpenAI-compatible servers")
+	continueOnErr := fs.Bool("continue-on-error", false, "record per-cell errors/timeouts in manifest instead of aborting the run")
+	live := fs.Bool("live", false, "explicit opt-in to run live provider CLIs / local endpoint")
+	timeout := fs.Duration("timeout", 10*time.Minute, "default per-call timeout")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *suitePath == "" || *outDir == "" {
-		fmt.Fprintln(os.Stderr, "usage: semcore eval run --suite FILE --out DIR [--core CORE] [--roster default|full] [--harnesses claude,codex,agy] [--live]")
+		fmt.Fprintln(os.Stderr, "usage: semcore eval run --suite FILE --out DIR [--core CORE] [--roster default|full|extension|full13] [--local-url URL] [--harnesses ...] [--continue-on-error] [--live]")
 		return 2
 	}
 	raw, err := os.ReadFile(*suitePath)
@@ -552,37 +555,54 @@ func cmdEvalRun(args []string) int {
 		fmt.Fprintf(os.Stderr, "SUITE_INVALID: %v\n", err)
 		return 1
 	}
-	var roster []eval.Spec
-	if *rosterMode == "full" {
-		allowed := make(map[eval.Harness]bool)
+	var baseRoster []eval.Spec
+	switch *rosterMode {
+	case "default":
+		baseRoster = eval.DefaultRoster()
+	case "full":
+		baseRoster = eval.FullRoster()
+	case "extension":
+		baseRoster = eval.ExtensionRoster(*localURL)
+	case "full13":
+		baseRoster = eval.Full13Roster(*localURL)
+	default:
+		fmt.Fprintf(os.Stderr, "unknown --roster %q (expected default, full, extension, or full13)\n", *rosterMode)
+		return 2
+	}
+	allowed := make(map[eval.Harness]bool)
+	if strings.TrimSpace(*harnesses) != "" && strings.TrimSpace(*harnesses) != "all" {
 		for _, tok := range strings.Split(*harnesses, ",") {
-			if t := strings.TrimSpace(tok); t != "" && t != "all" {
-				allowed[eval.Harness(t)] = true
+			t := strings.TrimSpace(tok)
+			if t == "" || t == "all" {
+				continue
 			}
-		}
-		for _, sp := range eval.FullRoster() {
-			if len(allowed) == 0 || allowed[sp.Harness] {
-				roster = append(roster, sp)
+			if t == "openai-compat" {
+				t = string(eval.HarnessLocal)
 			}
-		}
-		if len(roster) == 0 {
-			fmt.Fprintf(os.Stderr, "no models selected for roster=full harnesses=%q\n", *harnesses)
-			return 1
-		}
-	} else {
-		roster, err = parseRosterFilter(*harnesses)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
+			allowed[eval.Harness(t)] = true
 		}
 	}
+	var roster []eval.Spec
+	for _, sp := range baseRoster {
+		if len(allowed) == 0 || allowed[sp.Harness] {
+			if sp.Harness == eval.HarnessLocal && *localNoThink {
+				sp.DisableThinking = true
+			}
+			roster = append(roster, sp)
+		}
+	}
+	if len(roster) == 0 {
+		fmt.Fprintf(os.Stderr, "no models selected for roster=%q harnesses=%q\n", *rosterMode, *harnesses)
+		return 1
+	}
 	manifest, _, err := eval.RunSuite(context.Background(), eval.RunOptions{
-		CoreDir: resolver.ResolveCoreDir(*core),
-		Suite:   suite,
-		Roster:  roster,
-		OutDir:  *outDir,
-		Live:    *live,
-		Timeout: *timeout,
+		CoreDir:              resolver.ResolveCoreDir(*core),
+		Suite:                suite,
+		Roster:               roster,
+		OutDir:               *outDir,
+		Live:                 *live,
+		Timeout:              *timeout,
+		AllowPartialFailures: *continueOnErr,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

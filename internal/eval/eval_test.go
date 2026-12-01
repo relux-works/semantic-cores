@@ -2,10 +2,16 @@ package eval
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestValidateSpecGuardrails(t *testing.T) {
@@ -14,12 +20,12 @@ func TestValidateSpecGuardrails(t *testing.T) {
 			t.Fatalf("default roster spec %+v rejected: %v", s, err)
 		}
 	}
-	for _, s := range FullRoster() {
+	for _, s := range Full13Roster(DefaultLocalURL) {
 		if err := ValidateSpec(s); err != nil {
-			t.Fatalf("full roster spec %+v rejected: %v", s, err)
+			t.Fatalf("full13 roster spec %+v rejected: %v", s, err)
 		}
 	}
-	// Reject legacy generations and effort < high
+	// Reject legacy generations, bad URLs, and effort < high
 	bad := []Spec{
 		{Harness: HarnessClaude, Model: "claude-opus-4-6", Effort: "high"},
 		{Harness: HarnessClaude, Model: "claude-opus-5-5", Effort: "low"},
@@ -27,6 +33,8 @@ func TestValidateSpecGuardrails(t *testing.T) {
 		{Harness: HarnessCodex, Model: "gpt-6.1-sol", Effort: "medium"},
 		{Harness: HarnessAgy, Model: "gemini-3.8-flash-high", Effort: "high"},
 		{Harness: HarnessAgy, Model: "gemini-4-argon-high", Effort: "low"},
+		{Harness: HarnessLocal, Model: "", Effort: "high"},
+		{Harness: HarnessLocal, Model: "qwen3.8-27b", BaseURL: "ftp://bad"},
 	}
 	for _, b := range bad {
 		if err := ValidateSpec(b); err == nil {
@@ -201,5 +209,127 @@ func TestFullRosterUniquePairIDs(t *testing.T) {
 			t.Fatalf("duplicate pair_id %q in full roster", a.PairID)
 		}
 		seen[a.PairID] = true
+	}
+}
+
+func TestExecuteLocalSerializedAndUsageParsing(t *testing.T) {
+	var inFlight int32
+	var maxInFlight int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cur := atomic.AddInt32(&inFlight, 1)
+		for {
+			prev := atomic.LoadInt32(&maxInFlight)
+			if cur <= prev || atomic.CompareAndSwapInt32(&maxInFlight, prev, cur) {
+				break
+			}
+		}
+		defer atomic.AddInt32(&inFlight, -1)
+		time.Sleep(25 * time.Millisecond)
+
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req["model"] == "fail-500" {
+			http.Error(w, "upstream failure", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"id": "chatcmpl-1",
+			"model": "qwen3.8-27b",
+			"choices": [{
+				"index": 0,
+				"finish_reason": "stop",
+				"message": {
+					"role": "assistant",
+					"content": "<think>inline thought</think>\n# Final Article\n\nConcrete lead.",
+					"reasoning_content": "step by step reasoning"
+				}
+			}],
+			"usage": {
+				"prompt_tokens": 120,
+				"completion_tokens": 85,
+				"total_tokens": 205,
+				"prompt_tokens_details": {"cached_tokens": 20},
+				"completion_tokens_details": {"reasoning_tokens": 40}
+			}
+		}`))
+	}))
+	defer srv.Close()
+
+	// Fire 3 concurrent ExecuteLocal calls; localExecMu must serialize them (--parallel 1).
+	var wg sync.WaitGroup
+	errs := make([]error, 3)
+	usages := make([]TokenUsage, 3)
+	texts := make([]string, 3)
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func(slot int) {
+			defer wg.Done()
+			res, u, err := ExecuteLocal(context.Background(), srv.URL, "qwen3.8-27b", "sys", "usr", slot == 1, 5*time.Second)
+			errs[slot] = err
+			usages[slot] = u
+			texts[slot] = res.OutputText
+		}(i)
+	}
+	wg.Wait()
+	if got := atomic.LoadInt32(&maxInFlight); got != 1 {
+		t.Fatalf("expected serialized local execution (max in-flight=1), got %d", got)
+	}
+	for i := 0; i < 3; i++ {
+		if errs[i] != nil {
+			t.Fatalf("call %d failed: %v", i, errs[i])
+		}
+		if texts[i] != "# Final Article\n\nConcrete lead." {
+			t.Fatalf("unexpected cleaned text: %q", texts[i])
+		}
+		u := usages[i]
+		if !u.Parsed || u.InputTokens != 100 || u.CacheReadTokens != 20 || u.OutputTokens != 85 || u.ReasoningTokens != 40 || u.ReasoningChars == 0 {
+			t.Fatalf("unexpected local usage: %+v", u)
+		}
+	}
+
+	// Verify AllowPartialFailures records failed local cells cleanly without aborting RunSuite.
+	coreDir := filepath.Join("..", "..", "cores", "developer-writer")
+	outDir := filepath.Join(t.TempDir(), "partial-out")
+	man, key, err := RunSuite(context.Background(), RunOptions{
+		CoreDir: coreDir,
+		Suite: Suite{
+			Name:  "partial-smoke",
+			Core:  "developer-writer",
+			Tasks: []Task{{ID: "t1", Language: "en", Kind: "draft", Prompt: "Test."}},
+		},
+		Roster: []Spec{
+			{Harness: HarnessLocal, Model: "qwen3.8-27b", Effort: "high", BaseURL: srv.URL},
+			{Harness: HarnessLocal, Model: "fail-500", Effort: "high", BaseURL: srv.URL},
+		},
+		OutDir:               outDir,
+		Live:                 true,
+		Timeout:              5 * time.Second,
+		AllowPartialFailures: true,
+		RealHome:             t.TempDir(),
+		TmpBase:              t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("RunSuite with AllowPartialFailures failed: %v", err)
+	}
+	if len(man.Records) != 4 || len(key.Assignments) != 1 {
+		t.Fatalf("expected 4 records (2 ok + 2 err) and 1 valid blind assignment, got %d and %d", len(man.Records), len(key.Assignments))
+	}
+}
+
+func TestExtractAgyJSONAndUsage(t *testing.T) {
+	raw := `{"status":"SUCCESS","response":"# Clean Title\n\nBody.","usage":{"input_tokens":500,"cache_read_tokens":100,"output_tokens":320,"thinking_tokens":140}}`
+	txt, err := ExtractAgyText(raw)
+	if err != nil || txt != "# Clean Title\n\nBody." {
+		t.Fatalf("ExtractAgyText failed: txt=%q err=%v", txt, err)
+	}
+	u := ParseUsage(HarnessAgy, raw)
+	if !u.Parsed || u.InputTokens != 500 || u.CacheReadTokens != 100 || u.OutputTokens != 320 || u.ReasoningTokens != 140 {
+		t.Fatalf("unexpected agy usage: %+v", u)
+	}
+	// Plain text fallback
+	plain, err := ExtractAgyText("Plain markdown")
+	if err != nil || plain != "Plain markdown" {
+		t.Fatalf("plain fallback failed: %q err=%v", plain, err)
 	}
 }

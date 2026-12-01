@@ -19,7 +19,7 @@ The method and public evidence come from:
 
 | Core | Writer | Target texts | Status |
 | --- | --- | --- | --- |
-| `developer-writer` | A strong developer writing technical publications | Technical articles, engineering write-ups | active (`<= 4 KiB` purified core; bare-profile A/B evaluated) |
+| `developer-writer` | A strong developer writing technical publications | Technical articles, engineering write-ups | active (`<= 4 KiB` purified core; 13-model bare-profile A/B evaluated; see [`cores/developer-writer/README.md`](cores/developer-writer/README.md)) |
 | `blogger` | A blogger with a personal voice | Blog posts, newsletters | researched (`docs/research/blog-posts.md`) |
 | `article-writer` | A long-form article writer | Feature articles, essays | researched (`docs/research/long-form-articles.md`) |
 | `marketing-writer` | A marketing writer | Marketing articles, landing copy | researched (`docs/research/marketing-articles.md`) |
@@ -73,7 +73,8 @@ go run ./cmd/semcore eval run --suite <suite.json> --out /tmp/semcore-eval-out -
 - [`docs/profiles.md`](docs/profiles.md) — writer context packages and CORE.md byte-copy discipline.
 - [`docs/agent-skills.md`](docs/agent-skills.md) — per-core runtime skills and Curator lockfile workflow.
 - [`cores/developer-writer/reports/bare-profile-ab-20261130.md`](cores/developer-writer/reports/bare-profile-ab-20261130.md) — Round 1–3 bare-profile blinded A/B evaluation (`17` core wins, `1` baseline win, `0` ties across dual cross-family judges; `12/12` positive invariants; `7 -> 0` RU foreign-word violations), with representative Round 3 outputs in [`articles/developer-writer/bare-ab-20261130/`](articles/developer-writer/bare-ab-20261130/README.md).
-- [`cores/developer-writer/reports/full-roster-ab-20261201.md`](cores/developer-writer/reports/full-roster-ab-20261201.md) — unified 8-model current-gen bare-profile A/B leaderboard (`47` core wins, `1` baseline win, `0` ties across `48` dual-judge ballots; `8 -> 1` RU foreign-word violations; `-69.6%` bullets; mid-tier vs flagship factual-fidelity and fast-tier thinking-token inversions).
+- [`cores/developer-writer/README.md`](cores/developer-writer/README.md) — `developer-writer` model selection matrix (`Max Quality`, `Best Value Parity`, `Speed & Low Reasoning Budget`, `Antigravity Best Fit`, `Local Offline`).
+- [`cores/developer-writer/reports/full-roster-ab-20261201.md`](cores/developer-writer/reports/full-roster-ab-20261201.md) — unified 13-model bare-profile A/B leaderboard (`74` core wins, `4` baseline wins, `0` ties across `78` dual-judge ballots spanning Claude Code, Codex CLI, full Antigravity Gemini 4 family, and local `qwen3.8-27b` dense, plus bounded-timeout findings for local default thinking mode).
 - [`cores/developer-writer/reports/marker-diagnostics-20261201.md`](cores/developer-writer/reports/marker-diagnostics-20261201.md) — matched three-arm `[DW-01..DW-12]` eval-only diagnostic marker study (`clean-prod` vs `clean-seg` vs `tagged-seg`), measuring exact reasoning/output/latency tax, per-rule observability, and Layer 3 independent link review.
 - [`docs/research/semantic-core-validation-disposition-20261011.md`](docs/research/semantic-core-validation-disposition-20261011.md) — historical non-qualifying disposition for the retired Oct 2026 v27/C2 validation campaign.
 

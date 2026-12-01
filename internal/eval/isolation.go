@@ -22,6 +22,7 @@ const (
 	HarnessClaude Harness = "claude"
 	HarnessCodex  Harness = "codex"
 	HarnessAgy    Harness = "agy"
+	HarnessLocal  Harness = "local"
 )
 
 // Arm identifies the experimental treatment arm.
@@ -34,9 +35,12 @@ const (
 
 // Spec defines a single bare-profile harness/model/effort target.
 type Spec struct {
-	Harness Harness `json:"harness"`
-	Model   string  `json:"model"`
-	Effort  string  `json:"effort"`
+	Harness         Harness       `json:"harness"`
+	Model           string        `json:"model"`
+	Effort          string        `json:"effort"`
+	BaseURL         string        `json:"base_url,omitempty"`
+	DisableThinking bool          `json:"disable_thinking,omitempty"`
+	Timeout         time.Duration `json:"timeout_ns,omitempty"`
 }
 
 // DefaultRoster returns the ADR-004 flagship 3-harness evaluation roster.
@@ -51,9 +55,8 @@ func DefaultRoster() []Spec {
 	}
 }
 
-// FullRoster returns the complete 8-model current-generation local sweep roster
-// across Claude Code (flagship/mid/fast), Codex (flagship/terse/coding/fast),
-// and Antigravity (high-effort parity) at effort=high.
+// FullRoster returns the base 8-model current-generation sweep roster across
+// Claude Code, Codex, and Antigravity (argon) at effort=high.
 func FullRoster() []Spec {
 	return []Spec{
 		{Harness: HarnessClaude, Model: "claude-opus-5-5", Effort: "high"},
@@ -65,6 +68,29 @@ func FullRoster() []Spec {
 		{Harness: HarnessCodex, Model: "gpt-6-astra", Effort: "high"},
 		{Harness: HarnessAgy, Model: "gemini-4-argon-high", Effort: "high"},
 	}
+}
+
+// ExtensionRoster returns the 5-model Antigravity Gemini 4 + local Qwen3.8-27B
+// extension roster (4 remaining Gemini 4 models + 1 local OpenAI-compatible model).
+func ExtensionRoster(localURL string) []Spec {
+	if strings.TrimSpace(localURL) == "" {
+		localURL = DefaultLocalURL
+	}
+	return []Spec{
+		{Harness: HarnessAgy, Model: "gemini-4-neon-high", Effort: "high", Timeout: 12 * time.Minute},
+		{Harness: HarnessAgy, Model: "gemini-4-neon-xhigh", Effort: "xhigh", Timeout: 12 * time.Minute},
+		{Harness: HarnessAgy, Model: "gemini-4-carbon-high", Effort: "high", Timeout: 10 * time.Minute},
+		{Harness: HarnessAgy, Model: "gemini-4-hydrogen-high", Effort: "high", Timeout: 10 * time.Minute},
+		{Harness: HarnessLocal, Model: "qwen3.8-27b", Effort: "high", BaseURL: localURL, Timeout: 15 * time.Minute},
+	}
+}
+
+// Full13Roster returns the combined 13-model roster (8 base + 5 extension).
+func Full13Roster(localURL string) []Spec {
+	out := make([]Spec, 0, 13)
+	out = append(out, FullRoster()...)
+	out = append(out, ExtensionRoster(localURL)...)
+	return out
 }
 
 // ValidateSpec enforces current-generation model and minimum-effort guardrails
@@ -91,14 +117,24 @@ func ValidateSpec(s Spec) error {
 			return fmt.Errorf("UNSUPPORTED_EFFORT: codex harness requires effort >= high (got %q)", s.Effort)
 		}
 	case HarnessAgy:
-		if !strings.HasPrefix(s.Model, "gemini-4-neon") && !strings.HasPrefix(s.Model, "gemini-4-argon") {
-			return fmt.Errorf("UNSUPPORTED_MODEL: agy harness requires gemini-4-neon* or gemini-4-argon* (got %q)", s.Model)
+		if !strings.HasPrefix(s.Model, "gemini-4-neon") &&
+			!strings.HasPrefix(s.Model, "gemini-4-argon") &&
+			!strings.HasPrefix(s.Model, "gemini-4-carbon") &&
+			!strings.HasPrefix(s.Model, "gemini-4-hydrogen") {
+			return fmt.Errorf("UNSUPPORTED_MODEL: agy harness requires gemini-4-{neon,argon,carbon,hydrogen}* (got %q)", s.Model)
 		}
 		if s.Effort != "high" && s.Effort != "xhigh" && s.Effort != "max" {
 			return fmt.Errorf("UNSUPPORTED_EFFORT: agy harness requires effort >= high (got %q)", s.Effort)
 		}
+	case HarnessLocal:
+		if strings.TrimSpace(s.Model) == "" {
+			return fmt.Errorf("UNSUPPORTED_MODEL: local harness requires non-empty model name")
+		}
+		if s.BaseURL != "" && !strings.HasPrefix(s.BaseURL, "http://") && !strings.HasPrefix(s.BaseURL, "https://") {
+			return fmt.Errorf("INVALID_LOCAL_URL: %q must start with http:// or https://", s.BaseURL)
+		}
 	default:
-		return fmt.Errorf("UNSUPPORTED_HARNESS: %q (expected claude, codex, or agy)", s.Harness)
+		return fmt.Errorf("UNSUPPORTED_HARNESS: %q (expected claude, codex, agy, or local)", s.Harness)
 	}
 	return nil
 }
@@ -173,18 +209,21 @@ func hasGitAncestor(dir string) bool {
 
 // IsolationPlan describes a single ephemeral bare-profile execution setup.
 type IsolationPlan struct {
-	Spec        Spec     `json:"spec"`
-	Arm         Arm      `json:"arm"`
-	ScratchDir  string   `json:"scratch_dir"`
-	WorkDir     string   `json:"work_dir"`
-	Binary      string   `json:"binary"`
-	Args        []string `json:"args"`
-	EnvKeys     []string `json:"env_keys"`
-	CoreBytes   int      `json:"core_bytes"`
-	OutputFile  string   `json:"output_file,omitempty"`
-	authSymlink string
-	env         []string
-	stdinText   string
+	Spec              Spec     `json:"spec"`
+	Arm               Arm      `json:"arm"`
+	ScratchDir        string   `json:"scratch_dir"`
+	WorkDir           string   `json:"work_dir"`
+	Binary            string   `json:"binary"`
+	Args              []string `json:"args"`
+	EnvKeys           []string `json:"env_keys"`
+	CoreBytes         int      `json:"core_bytes"`
+	OutputFile        string   `json:"output_file,omitempty"`
+	LocalEndpoint     string   `json:"local_endpoint,omitempty"`
+	localSystemPrompt string
+	localUserPrompt   string
+	authSymlink       string
+	env               []string
+	stdinText         string
 }
 
 // Cleanup removes any temporary auth symlink and deletes the scratch directory.
@@ -373,9 +412,23 @@ func PrepareIsolationWithBase(spec Spec, arm Arm, baseSys, coreText, userPrompt,
 			"--disable-slash-commands",
 			"--model", spec.Model,
 			"--effort", spec.Effort,
-			"--output-format", "text",
+			"--output-format", "json",
 			"--print", fullPrompt,
 		}
+
+	case HarnessLocal:
+		endpoint := strings.TrimSpace(spec.BaseURL)
+		if endpoint == "" {
+			endpoint = DefaultLocalURL
+		}
+		sysPrompt := baseSys
+		if arm == ArmCore {
+			sysPrompt = baseSys + "\n\nApply these writing invariants strictly:\n\n" + coreText
+		}
+		plan.Binary = "http-local"
+		plan.LocalEndpoint = endpoint
+		plan.localSystemPrompt = sysPrompt
+		plan.localUserPrompt = userPrompt
 	}
 
 	plan.env = ScrubEnv(os.Environ(), overrides)
@@ -401,6 +454,10 @@ type ExecResult struct {
 func Execute(ctx context.Context, plan *IsolationPlan, timeout time.Duration) (ExecResult, error) {
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
+	}
+	if plan.Spec.Harness == HarnessLocal {
+		res, _, err := ExecuteLocal(ctx, plan.LocalEndpoint, plan.Spec.Model, plan.localSystemPrompt, plan.localUserPrompt, plan.Spec.DisableThinking, timeout)
+		return res, err
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

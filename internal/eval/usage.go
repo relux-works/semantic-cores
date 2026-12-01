@@ -129,6 +129,38 @@ func ParseCodexUsage(raw string) TokenUsage {
 	return u
 }
 
+// ParseAgyUsage extracts token usage from `agy --output-format json` stdout.
+// Returns zero TokenUsage with Parsed=false if stdout is plain text.
+func ParseAgyUsage(raw string) TokenUsage {
+	data := bytes.TrimSpace([]byte(raw))
+	if len(data) == 0 || data[0] != '{' {
+		return TokenUsage{}
+	}
+	var obj struct {
+		Usage struct {
+			InputTokens     int `json:"input_tokens"`
+			OutputTokens    int `json:"output_tokens"`
+			ThinkingTokens  int `json:"thinking_tokens"`
+			CacheReadTokens int `json:"cache_read_tokens"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(data, &obj) != nil {
+		return TokenUsage{}
+	}
+	// Antigravity CLI reports input_tokens as uncached input tokens separately
+	// from cache_read_tokens (total_tokens = input_tokens + output_tokens).
+	u := TokenUsage{
+		InputTokens:     obj.Usage.InputTokens,
+		CacheReadTokens: obj.Usage.CacheReadTokens,
+		OutputTokens:    obj.Usage.OutputTokens,
+		ReasoningTokens: obj.Usage.ThinkingTokens,
+	}
+	if obj.Usage.InputTokens > 0 || obj.Usage.OutputTokens > 0 || obj.Usage.ThinkingTokens > 0 {
+		u.Parsed = true
+	}
+	return u
+}
+
 // ParseUsage extracts normalized TokenUsage for the given harness from raw stdout.
 func ParseUsage(harness Harness, rawStdout string) TokenUsage {
 	switch harness {
@@ -136,6 +168,11 @@ func ParseUsage(harness Harness, rawStdout string) TokenUsage {
 		return ParseClaudeUsage(rawStdout)
 	case HarnessCodex:
 		return ParseCodexUsage(rawStdout)
+	case HarnessAgy:
+		return ParseAgyUsage(rawStdout)
+	case HarnessLocal:
+		_, u, _, _ := ParseOpenAICompatResponse(rawStdout)
+		return u
 	default:
 		return TokenUsage{}
 	}
