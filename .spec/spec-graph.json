@@ -1,0 +1,266 @@
+{
+  "schema": "axiloom-spec-graph/v2",
+  "project_id": "proj_rxp3gmqcbt3q5oorwj5syeycnm",
+  "project_slug": "semantic-cores",
+  "project_name": "Semantic Cores",
+  "board_seq": 250,
+  "stats": {
+    "total_nodes": 13,
+    "by_type": {
+      "adr": 4,
+      "axiom": 1,
+      "conformance": 3,
+      "spec": 5
+    },
+    "by_state": {
+      "accepted": 12,
+      "deprecated": 1
+    },
+    "support_edges": 17
+  },
+  "nodes": [
+    {
+      "key": "AXIOM-001",
+      "entity_id": "ent_muzcem7pvfbvlh5kndebwlxz3u",
+      "type": "axiom",
+      "title": "AXIOM-001: Semantic Core Method \u0026 Runtime/Eval Plane Separation",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 1,
+      "rev_id": "rev_jwsfh7xvk3ig7aga53seayxyye",
+      "depth": 0,
+      "file": "specs/AXIOM-001.md"
+    },
+    {
+      "key": "SPEC-001",
+      "entity_id": "ent_4rzman7wc7wssvwj253ne23244",
+      "type": "spec",
+      "title": "SPEC-001: Two-Plane Core Layout, Resolver \u0026 Offline Eval Gates Contract",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_3oh7mywf5y63blmlgor6s36g4m",
+      "depth": 1,
+      "file": "specs/SPEC-001.md"
+    },
+    {
+      "key": "SPEC-002",
+      "entity_id": "ent_dsuhatcbch4ulppbpwuerutu7a",
+      "type": "spec",
+      "title": "SPEC-002: Developer-Writer Semantic Core (developer-writer)",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_po4ua32pg3qt5xqypjvcqp7hai",
+      "depth": 1,
+      "file": "specs/SPEC-002.md"
+    },
+    {
+      "key": "SPEC-003",
+      "entity_id": "ent_7q5l7b5ya6cpxtpldgqmjeu5te",
+      "type": "spec",
+      "title": "SPEC-003: Runtime Delivery — Per-Core Skills, Writer Context Packages \u0026 Lockfile Ownership",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_biwkzzfmbgssareud3na2rerhe",
+      "depth": 2,
+      "file": "specs/SPEC-003.md"
+    },
+    {
+      "key": "SPEC-004",
+      "entity_id": "ent_fpncmpm7moq35hrgwvvwz72zue",
+      "type": "spec",
+      "title": "SPEC-004: Pure Go Stdlib CLI (semcore) \u0026 Runtime-Plane Budget Gate",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_qfey7ylzz3qyur5quj33lklidy",
+      "depth": 2,
+      "file": "specs/SPEC-004.md"
+    },
+    {
+      "key": "SPEC-005",
+      "entity_id": "ent_wt5bazcjosfi5l7g6yjtdg76o4",
+      "type": "spec",
+      "title": "SPEC-005: Bare-Profile Multi-Harness A/B Evaluation, Blinded Judging \u0026 Reversible Diagnostic Markers",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_drex6faehc22odzeqmfecn734y",
+      "depth": 1,
+      "file": "specs/SPEC-005.md"
+    },
+    {
+      "key": "ADR-001",
+      "entity_id": "ent_4urkburdkbg3hgfki44y3n4mva",
+      "type": "adr",
+      "title": "ADR-001: Close v27 \u0026 Pilot T1/C2 Non-Qualifying, Retire Model Admission Reviewer, Cancel Third Taxonomy Article",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 1,
+      "rev_id": "rev_vyk34wwmynedaw6vgubaua53ry",
+      "depth": 1,
+      "file": "specs/ADR-001.md"
+    },
+    {
+      "key": "ADR-002",
+      "entity_id": "ent_6yf2adux5gsbvzs5srf7uilsjy",
+      "type": "adr",
+      "title": "ADR-002: Adequacy Audit \u0026 Repository Simplification — Purge Dead Pilot/Ceremony Bloat \u0026 Restore Compact Core Discipline",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_r5ak4qazu5otj6ivtmw6qyphvm",
+      "depth": 2,
+      "file": "specs/ADR-002.md"
+    },
+    {
+      "key": "ADR-003",
+      "entity_id": "ent_dafuw45dakn7gkvtkbneiw5blm",
+      "type": "adr",
+      "title": "ADR-003: Replace Python Tooling with Pure Go Stdlib CLI \u0026 Delete Dead v27 Harness / 144-Vector Protocol",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_vrgpv3zngw47caz3n6vqsujroe",
+      "depth": 2,
+      "file": "specs/ADR-003.md"
+    },
+    {
+      "key": "ADR-004",
+      "entity_id": "ent_prt3fniizbu6wnxji5yfrixr4y",
+      "type": "adr",
+      "title": "ADR-004: Strong-Model Bare-Profile A/B Eval Roster \u0026 Effort Guardrails",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_mew77el2njkaboyk6qlnilzbpa",
+      "depth": 2,
+      "file": "specs/ADR-004.md"
+    },
+    {
+      "key": "CONF-001",
+      "entity_id": "ent_z73ojucabbcn7n5twqajw76va4",
+      "type": "conformance",
+      "title": "CONF-001: Legacy Python Conformance Suite (Deprecated — Superseded by CONF-002)",
+      "state": "deprecated",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_yy2cr4fbwdxtoqwarnjlqazree",
+      "depth": 2,
+      "file": "specs/CONF-001.md"
+    },
+    {
+      "key": "CONF-002",
+      "entity_id": "ent_r6cdevrbzktu33qx5y3aqnf2gi",
+      "type": "conformance",
+      "title": "CONF-002: Go Offline Two-Plane, Resolver, Delivery \u0026 CLI Conformance Suite",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 2,
+      "rev_id": "rev_6njsxdm5vazy6h2hfoih7co2s4",
+      "depth": 3,
+      "file": "specs/CONF-002.md"
+    },
+    {
+      "key": "CONF-003",
+      "entity_id": "ent_5gjyy7mf6j2aitxr3ij57oob7i",
+      "type": "conformance",
+      "title": "CONF-003: Go Bare-Profile Eval Isolation, Local Adapter \u0026 Reversible Marker Diagnostics Conformance Suite",
+      "state": "accepted",
+      "support_state": "supported",
+      "rev_no": 1,
+      "rev_id": "rev_hsn2o2bp3jgwcirxirinckfm3u",
+      "depth": 3,
+      "file": "specs/CONF-003.md"
+    }
+  ],
+  "edges": [
+    {
+      "source": "AXIOM-001",
+      "target": "ADR-001",
+      "kind": "supports"
+    },
+    {
+      "source": "AXIOM-001",
+      "target": "SPEC-001",
+      "kind": "supports"
+    },
+    {
+      "source": "AXIOM-001",
+      "target": "SPEC-002",
+      "kind": "supports"
+    },
+    {
+      "source": "AXIOM-001",
+      "target": "SPEC-005",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-001",
+      "target": "ADR-002",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-001",
+      "target": "ADR-003",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-001",
+      "target": "CONF-001",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-001",
+      "target": "CONF-002",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-001",
+      "target": "SPEC-003",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-001",
+      "target": "SPEC-004",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-002",
+      "target": "CONF-002",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-002",
+      "target": "CONF-003",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-003",
+      "target": "CONF-002",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-004",
+      "target": "CONF-002",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-004",
+      "target": "CONF-003",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-005",
+      "target": "ADR-004",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-005",
+      "target": "CONF-003",
+      "kind": "supports"
+    }
+  ]
+}
