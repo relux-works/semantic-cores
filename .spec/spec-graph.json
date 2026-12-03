@@ -3,7 +3,7 @@
   "project_id": "proj_rxp3gmqcbt3q5oorwj5syeycnm",
   "project_slug": "semantic-cores",
   "project_name": "Semantic Cores",
-  "board_seq": 257,
+  "board_seq": 258,
   "stats": {
     "total_nodes": 15,
     "by_type": {
@@ -16,7 +16,7 @@
       "accepted": 14,
       "deprecated": 1
     },
-    "support_edges": 17
+    "support_edges": 20
   },
   "nodes": [
     {
@@ -95,11 +95,12 @@
       "key": "SPEC-006",
       "entity_id": "ent_2bhtwjqcu7uulfj35fukahifcu",
       "type": "spec",
-      "title": "",
+      "title": "SPEC-006: Universal Writer Semantic Core (writer) \u0026 Reference-Free Four-Stage Evaluation Contract",
       "state": "accepted",
-      "support_state": "not_applicable",
-      "rev_no": 0,
-      "depth": 0,
+      "support_state": "supported",
+      "rev_no": 1,
+      "rev_id": "rev_swppi4agn2ghskwddx754pea6q",
+      "depth": 2,
       "file": "specs/SPEC-006.md"
     },
     {
@@ -220,6 +221,11 @@
       "kind": "supports"
     },
     {
+      "source": "AXIOM-001",
+      "target": "SPEC-006",
+      "kind": "supports"
+    },
+    {
       "source": "SPEC-001",
       "target": "ADR-002",
       "kind": "supports"
@@ -247,6 +253,11 @@
     {
       "source": "SPEC-001",
       "target": "SPEC-004",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-001",
+      "target": "SPEC-006",
       "kind": "supports"
     },
     {
@@ -282,6 +293,11 @@
     {
       "source": "SPEC-005",
       "target": "CONF-003",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-005",
+      "target": "SPEC-006",
       "kind": "supports"
     }
   ]

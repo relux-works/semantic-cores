@@ -2,7 +2,7 @@
 
 > **Key:** `SPEC-001` · **Type:** `spec` · **State:** `accepted` · **Support:** `supported` · **Revision:** `r2` (`rev_3oh7mywf5y63blmlgor6s36g4m`)
 > **Grounded On:** [AXIOM-001](./AXIOM-001.md)
-> **Supports:** [ADR-002](./ADR-002.md), [ADR-003](./ADR-003.md), [CONF-001](./CONF-001.md), [CONF-002](./CONF-002.md), [SPEC-003](./SPEC-003.md), [SPEC-004](./SPEC-004.md)
+> **Supports:** [ADR-002](./ADR-002.md), [ADR-003](./ADR-003.md), [CONF-001](./CONF-001.md), [CONF-002](./CONF-002.md), [SPEC-003](./SPEC-003.md), [SPEC-004](./SPEC-004.md), [SPEC-006](./SPEC-006.md)
 
 # SPEC-001: Two-Plane Core Layout, Resolver & Offline Eval Gates Contract
 

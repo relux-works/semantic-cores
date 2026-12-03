@@ -2,7 +2,7 @@
 
 > **Key:** `SPEC-005` · **Type:** `spec` · **State:** `accepted` · **Support:** `supported` · **Revision:** `r2` (`rev_drex6faehc22odzeqmfecn734y`)
 > **Grounded On:** [AXIOM-001](./AXIOM-001.md)
-> **Supports:** [ADR-004](./ADR-004.md), [CONF-003](./CONF-003.md)
+> **Supports:** [ADR-004](./ADR-004.md), [CONF-003](./CONF-003.md), [SPEC-006](./SPEC-006.md)
 
 # SPEC-005: Bare-Profile Multi-Harness A/B Evaluation, Blinded Judging & Reversible Diagnostic Markers
 

@@ -3,8 +3,8 @@
 > Generated directly from published Axiloom `knowledge` nodes (`accepted`, `superseded`, `deprecated`, `retired`). Do not hand-edit; refresh via `axiloom spec sync --commit`.
 
 - **Project:** `Semantic Cores` (`proj_rxp3gmqcbt3q5oorwj5syeycnm`)
-- **Board Sequence (`board_seq`):** `257`
-- **Published Nodes:** `15` (`17` epistemic edges)
+- **Board Sequence (`board_seq`):** `258`
+- **Published Nodes:** `15` (`20` epistemic edges)
 - **Artifacts:** [SPEC-COMPILED.md](./SPEC-COMPILED.md) · [spec-graph.json](./spec-graph.json) · `./specs/<KEY>.md`
 
 ## Table of Contents & Status
@@ -17,7 +17,7 @@
 | [SPEC-003](./specs/SPEC-003.md) | `spec` | `accepted` | `supported` | r2 (`rev_biwkzzfmbgssareud3na2rerhe`) | SPEC-003: Runtime Delivery — Per-Core Skills, Writer Context Packages & Lockfile Ownership |
 | [SPEC-004](./specs/SPEC-004.md) | `spec` | `accepted` | `supported` | r2 (`rev_qfey7ylzz3qyur5quj33lklidy`) | SPEC-004: Pure Go Stdlib CLI (semcore) & Runtime-Plane Budget Gate |
 | [SPEC-005](./specs/SPEC-005.md) | `spec` | `accepted` | `supported` | r2 (`rev_drex6faehc22odzeqmfecn734y`) | SPEC-005: Bare-Profile Multi-Harness A/B Evaluation, Blinded Judging & Reversible Diagnostic Markers |
-| [SPEC-006](./specs/SPEC-006.md) | `spec` | `accepted` | `not_applicable` |  |  |
+| [SPEC-006](./specs/SPEC-006.md) | `spec` | `accepted` | `supported` | r1 (`rev_swppi4agn2ghskwddx754pea6q`) | SPEC-006: Universal Writer Semantic Core (writer) & Reference-Free Four-Stage Evaluation Contract |
 | [ADR-001](./specs/ADR-001.md) | `adr` | `accepted` | `supported` | r1 (`rev_vyk34wwmynedaw6vgubaua53ry`) | ADR-001: Close v27 & Pilot T1/C2 Non-Qualifying, Retire Model Admission Reviewer, Cancel Third Taxonomy Article |
 | [ADR-002](./specs/ADR-002.md) | `adr` | `accepted` | `supported` | r2 (`rev_r5ak4qazu5otj6ivtmw6qyphvm`) | ADR-002: Adequacy Audit & Repository Simplification — Purge Dead Pilot/Ceremony Bloat & Restore Compact Core Discipline |
 | [ADR-003](./specs/ADR-003.md) | `adr` | `accepted` | `supported` | r2 (`rev_vrgpv3zngw47caz3n6vqsujroe`) | ADR-003: Replace Python Tooling with Pure Go Stdlib CLI & Delete Dead v27 Harness / 144-Vector Protocol |
