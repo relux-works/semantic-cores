@@ -1,8 +1,8 @@
 # Semantic Cores — Unified Compiled Specification
 
 - **Project ID:** `proj_rxp3gmqcbt3q5oorwj5syeycnm`
-- **Board Sequence (`board_seq`):** `255`
-- **Published Nodes:** `14` (`17` support edges)
+- **Board Sequence (`board_seq`):** `257`
+- **Published Nodes:** `15` (`17` support edges)
 
 ## Table of Contents
 
@@ -24,6 +24,7 @@
   - [`CONF-001` — CONF-001: Legacy Python Conformance Suite (Deprecated — Superseded by CONF-002)](./specs/CONF-001.md) (`deprecated`)
   - [`CONF-002` — CONF-002: Go Offline Two-Plane, Resolver, Delivery & CLI Conformance Suite](./specs/CONF-002.md) (`accepted`)
   - [`CONF-003` — CONF-003: Go Bare-Profile Eval Isolation, Local Adapter & Reversible Marker Diagnostics Conformance Suite](./specs/CONF-003.md) (`accepted`)
+  - [`CONF-004` — ](./specs/CONF-004.md) (`accepted`)
 
 ---
 
@@ -1702,6 +1703,12 @@ Executable pure Go 1.25 standard-library conformance suite (zero live external p
 
 ## Explicit Conformance Gaps Tracked Honestly
 - Remaining uncovered negative paths are cataloged transparently in SPEC-005 §6 (`SCRATCH_HOME`/`SCRATCH_GIT`, `PAIR_ID_MISMATCH`/`UNKNOWN_PAIR`, `DUPLICATE_SEGMENT_LINK`, `EMPTY_SOURCE_QUOTE`, `INVALID_PREFIX`, and open items `SC-EVAL-009`/`015`/`018`/`019`, `SC-MARK-017`).
+
+---
+
+### 
+
+- **Key:** `CONF-004` · **Type:** `conformance` · **State:** `accepted` · **Support:** `not_applicable` · **Depth:** `0` · **Revision:** ``
 
 ---
 
