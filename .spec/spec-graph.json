@@ -3,7 +3,7 @@
   "project_id": "proj_rxp3gmqcbt3q5oorwj5syeycnm",
   "project_slug": "semantic-cores",
   "project_name": "Semantic Cores",
-  "board_seq": 258,
+  "board_seq": 259,
   "stats": {
     "total_nodes": 15,
     "by_type": {
@@ -16,7 +16,7 @@
       "accepted": 14,
       "deprecated": 1
     },
-    "support_edges": 20
+    "support_edges": 22
   },
   "nodes": [
     {
@@ -191,11 +191,12 @@
       "key": "CONF-004",
       "entity_id": "ent_llpbjylngr3iply4zbyzc5pxtu",
       "type": "conformance",
-      "title": "",
+      "title": "CONF-004: Universal Writer Core \u0026 Reference-Free Four-Stage Evaluation Conformance \u0026 Calibration Suite",
       "state": "accepted",
-      "support_state": "not_applicable",
-      "rev_no": 0,
-      "depth": 0,
+      "support_state": "supported",
+      "rev_no": 1,
+      "rev_id": "rev_sgavccuvcvxfyoloqwpufyti2e",
+      "depth": 3,
       "file": "specs/CONF-004.md"
     }
   ],
@@ -286,6 +287,11 @@
       "kind": "supports"
     },
     {
+      "source": "SPEC-004",
+      "target": "CONF-004",
+      "kind": "supports"
+    },
+    {
       "source": "SPEC-005",
       "target": "ADR-004",
       "kind": "supports"
@@ -298,6 +304,11 @@
     {
       "source": "SPEC-005",
       "target": "SPEC-006",
+      "kind": "supports"
+    },
+    {
+      "source": "SPEC-006",
+      "target": "CONF-004",
       "kind": "supports"
     }
   ]

@@ -2,6 +2,7 @@
 
 > **Key:** `SPEC-006` · **Type:** `spec` · **State:** `accepted` · **Support:** `supported` · **Revision:** `r1` (`rev_swppi4agn2ghskwddx754pea6q`)
 > **Grounded On:** [AXIOM-001](./AXIOM-001.md), [SPEC-001](./SPEC-001.md), [SPEC-005](./SPEC-005.md)
+> **Supports:** [CONF-004](./CONF-004.md)
 
 # SPEC-006: Universal Writer Semantic Core (writer) & Reference-Free Four-Stage Evaluation Contract
 

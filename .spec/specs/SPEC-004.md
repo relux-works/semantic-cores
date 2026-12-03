@@ -2,7 +2,7 @@
 
 > **Key:** `SPEC-004` · **Type:** `spec` · **State:** `accepted` · **Support:** `supported` · **Revision:** `r2` (`rev_qfey7ylzz3qyur5quj33lklidy`)
 > **Grounded On:** [SPEC-001](./SPEC-001.md)
-> **Supports:** [CONF-002](./CONF-002.md), [CONF-003](./CONF-003.md)
+> **Supports:** [CONF-002](./CONF-002.md), [CONF-003](./CONF-003.md), [CONF-004](./CONF-004.md)
 
 # SPEC-004: Pure Go Stdlib CLI (semcore) & Runtime-Plane Budget Gate
 
