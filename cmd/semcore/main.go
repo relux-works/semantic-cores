@@ -190,12 +190,28 @@ func cmdGateRuntimePlane(args []string) int {
 	maxBytes := fs.Int("max-bytes", runtimeplane.DefaultCoreMaxBytes, "max allowed CORE.md bytes")
 	skillDir := fs.String("skill-dir", "", "optional runtime skill directory to scan")
 	maxSkillBytes := fs.Int("max-skill-bytes", runtimeplane.DefaultSkillMaxBytes, "max allowed SKILL.md bytes")
-	if err := fs.Parse(args); err != nil {
+	var reordered, pos []string
+	for i := 0; i < len(args); i++ {
+		if strings.HasPrefix(args[i], "-") {
+			reordered = append(reordered, args[i])
+			if !strings.Contains(args[i], "=") && i+1 < len(args) {
+				i++
+				reordered = append(reordered, args[i])
+			}
+		} else {
+			pos = append(pos, args[i])
+		}
+	}
+	if err := fs.Parse(reordered); err != nil {
+		return 2
+	}
+	if len(pos) > 1 {
+		fmt.Fprintf(os.Stderr, "GATE_ARGS_INVALID: expected at most 1 core path, got %d\n", len(pos))
 		return 2
 	}
 	target := "cores/developer-writer"
-	if fs.NArg() > 0 {
-		target = fs.Arg(0)
+	if len(pos) == 1 {
+		target = pos[0]
 	}
 	coreFile := runtimeplane.ResolveCoreFile(target)
 	viols, size, err := runtimeplane.GateCore(coreFile, *maxBytes)

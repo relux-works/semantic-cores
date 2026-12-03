@@ -20,6 +20,7 @@ The method and public evidence come from:
 | Core | Writer | Target texts | Status |
 | --- | --- | --- | --- |
 | `developer-writer` | A strong developer writing technical publications | Technical articles, engineering write-ups | active (`<= 4 KiB` purified core; 13-model bare-profile A/B evaluated; see [`cores/developer-writer/README.md`](cores/developer-writer/README.md)) |
+| `writer` | A universal, reader-first writer across domains (EN/RU initial target) | `research`, `narrative`, `essay`, `guide` articles | draft (`<= 3.5 KiB` genre-driven core + four-stage reference-free eval spec; not yet evaluated; see [`cores/writer/README.md`](cores/writer/README.md)) |
 | `blogger` | A blogger with a personal voice | Blog posts, newsletters | researched (`docs/research/blog-posts.md`) |
 | `article-writer` | A long-form article writer | Feature articles, essays | researched (`docs/research/long-form-articles.md`) |
 | `marketing-writer` | A marketing writer | Marketing articles, landing copy | researched (`docs/research/marketing-articles.md`) |
