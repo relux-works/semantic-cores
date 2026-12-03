@@ -3,17 +3,17 @@
   "project_id": "proj_rxp3gmqcbt3q5oorwj5syeycnm",
   "project_slug": "semantic-cores",
   "project_name": "Semantic Cores",
-  "board_seq": 250,
+  "board_seq": 255,
   "stats": {
-    "total_nodes": 13,
+    "total_nodes": 14,
     "by_type": {
       "adr": 4,
       "axiom": 1,
       "conformance": 3,
-      "spec": 5
+      "spec": 6
     },
     "by_state": {
-      "accepted": 12,
+      "accepted": 13,
       "deprecated": 1
     },
     "support_edges": 17
@@ -90,6 +90,17 @@
       "rev_id": "rev_drex6faehc22odzeqmfecn734y",
       "depth": 1,
       "file": "specs/SPEC-005.md"
+    },
+    {
+      "key": "SPEC-006",
+      "entity_id": "ent_2bhtwjqcu7uulfj35fukahifcu",
+      "type": "spec",
+      "title": "",
+      "state": "accepted",
+      "support_state": "not_applicable",
+      "rev_no": 0,
+      "depth": 0,
+      "file": "specs/SPEC-006.md"
     },
     {
       "key": "ADR-001",

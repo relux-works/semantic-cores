@@ -1,8 +1,8 @@
 # Semantic Cores — Unified Compiled Specification
 
 - **Project ID:** `proj_rxp3gmqcbt3q5oorwj5syeycnm`
-- **Board Sequence (`board_seq`):** `250`
-- **Published Nodes:** `13` (`17` support edges)
+- **Board Sequence (`board_seq`):** `255`
+- **Published Nodes:** `14` (`17` support edges)
 
 ## Table of Contents
 
@@ -14,6 +14,7 @@
   - [`SPEC-003` — SPEC-003: Runtime Delivery — Per-Core Skills, Writer Context Packages & Lockfile Ownership](./specs/SPEC-003.md) (`accepted`)
   - [`SPEC-004` — SPEC-004: Pure Go Stdlib CLI (semcore) & Runtime-Plane Budget Gate](./specs/SPEC-004.md) (`accepted`)
   - [`SPEC-005` — SPEC-005: Bare-Profile Multi-Harness A/B Evaluation, Blinded Judging & Reversible Diagnostic Markers](./specs/SPEC-005.md) (`accepted`)
+  - [`SPEC-006` — ](./specs/SPEC-006.md) (`accepted`)
 - **4. Architectural Decision Records (ADRs)**
   - [`ADR-001` — ADR-001: Close v27 & Pilot T1/C2 Non-Qualifying, Retire Model Admission Reviewer, Cancel Third Taxonomy Article](./specs/ADR-001.md) (`accepted`)
   - [`ADR-002` — ADR-002: Adequacy Audit & Repository Simplification — Purge Dead Pilot/Ceremony Bloat & Restore Compact Core Discipline](./specs/ADR-002.md) (`accepted`)
@@ -1544,6 +1545,12 @@ CLI exit codes:
 | SC-MARK-015 | none | GAP |
 | SC-MARK-016 | none | Reporting rule, not executable. Wording is in the L3 prompt only |
 | SC-MARK-017 | none | open |
+
+---
+
+### 
+
+- **Key:** `SPEC-006` · **Type:** `spec` · **State:** `accepted` · **Support:** `not_applicable` · **Depth:** `0` · **Revision:** ``
 
 ---
 
