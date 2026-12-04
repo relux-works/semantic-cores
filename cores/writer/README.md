@@ -4,7 +4,7 @@ Universal, genre-driven behavioral core for clear, reader-first articles across 
 
 ## Motivation & Relation to `docs/method.md`
 
-`cores/developer-writer/` remains the active default core (preserved untouched) until `writer` clears its evaluation gates. Earlier `docs/method.md` framed semantic cores as single-role, narrow-domain rule sets extracted from concrete examples. `cores/writer/` is a deliberate evolution of that architecture: instead of one heavy software-only rule list where five rules (`Rules 2, 5, 6, 11, 12`) carry epistemic, scope, and accounting constraints, `writer` combines a compact shared human-writing base with four lightweight genre patterns (`research`, `narrative`, `essay`, `guide`) chosen silently by dominant purpose.
+`cores/developer-writer/` is preserved untouched as a historical archive and benchmark reference. Earlier `docs/method.md` framed semantic cores as single-role, narrow-domain rule sets extracted from concrete examples. `cores/writer/` is a deliberate evolution of that architecture: instead of one heavy software-only rule list where five rules (`Rules 2, 5, 6, 11, 12`) carry epistemic, scope, and accounting constraints, `writer` combines a compact shared human-writing base with four lightweight genre patterns (`research`, `narrative`, `essay`, `guide`) chosen silently by dominant purpose, plus optional composable micro-granules in [`cores/writer-mixins/`](../writer-mixins/README.md) for authorial voice and evidence presentation.
 
 The redesign targets five failure modes observed in human review of earlier drafts:
 
@@ -39,4 +39,5 @@ go run ./cmd/semcore check --project . --core developer-writer
 ## Reports & Status
 
 - **Three-arm pilot & v1.1 report:** [`reports/pilot-3arm-20261204.md`](reports/pilot-3arm-20261204.md) (`40/40` live calibration across Claude Opus 5.5 and Codex `gpt-6-astra`, `81` live isolated v1.0 articles / `162` cross-family judgments with `0` `INFRA_ERROR`, plus targeted `16`-ballot v1.1 delta on `W2, W7, W8, W9` and real RU engineering brief `R1`).
-- **Status:** Draft v1.1 (`3,472 / 3,500` UTF-8 bytes, SHA-256 `340f98d9...`) — targeted v1.1 verification complete; promotion status `BLOCKED` pending the uncontaminated blind human gate. `cores/developer-writer/` remains the active default until promotion criteria pass.
+- **Composable voice & evidence micro-granules:** [`../writer-mixins/README.md`](../writer-mixins/README.md) (`voice-systems-engineer`, `evidence-benchmarks`, `voice-field-notes`, each `<= 800 B` UTF-8).
+- **Status:** Promoted **v1.2** (`3,483 / 3,500` UTF-8 bytes, SHA-256 `a63b18ea...`). Passed live blind human preference on the real Russian engineering brief (`R1`, v1.1 blind pick), with Rule 3 refined in v1.2 for descriptive subheadings on longer pieces (`> ~300` words) plus three optional composable micro-granules (the v1.2 subheading refinement and micro-granules have passed cross-vendor adversarial review and deterministic runtime-plane tests, and have not yet been separately benchmarked in automated A/B runs). `cores/developer-writer/` remains preserved untouched as archive.

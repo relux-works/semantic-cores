@@ -37,7 +37,31 @@ func TestCLICheckAndSubcommands(t *testing.T) {
 		t.Fatalf("expected 11 runtime invariants in cores/writer/CORE.md, got n=%d err=%v", nInv, err)
 	}
 
+	// Verify all 3 composable writer mixins pass <= 800 B runtime-plane gate and have 4 consecutive invariants.
+	mixins := []string{"voice-systems-engineer", "evidence-benchmarks", "voice-field-notes"}
+	for _, m := range mixins {
+		mixinDir := filepath.Join(proj, "cores", "writer-mixins", m)
+		mixinCore := filepath.Join(mixinDir, "CORE.md")
+		if code := run([]string{"gate-runtime-plane", "--max-bytes", "800", mixinCore}); code != 0 {
+			t.Fatalf("gate-runtime-plane flag-first failed for mixin %s: %d", m, code)
+		}
+		if code := run([]string{"gate-runtime-plane", mixinCore, "--max-bytes", "800"}); code != 0 {
+			t.Fatalf("gate-runtime-plane trailing-flag failed for mixin %s: %d", m, code)
+		}
+		mInv, mErr := resolver.CountRuntimeInvariants(mixinDir)
+		if mErr != nil || mInv != 4 {
+			t.Fatalf("expected 4 runtime invariants in mixin %s, got n=%d err=%v", m, mInv, mErr)
+		}
+	}
+
 	tmp := t.TempDir()
+
+	// Negative control: oversized 850 B mixin fails --max-bytes 800.
+	overMixin := filepath.Join(tmp, "OVER-MIXIN.md")
+	_ = os.WriteFile(overMixin, []byte("# Over Mixin\n\n1. "+strings.Repeat("a", 850)+"\n"), 0o600)
+	if code := run([]string{"gate-runtime-plane", "--max-bytes", "800", overMixin}); code == 0 {
+		t.Fatalf("expected oversized mixin to fail --max-bytes 800")
+	}
 
 	// Negative controls: oversized 3600 B core fails --max-bytes 3500 in BOTH flag orders; extra positional rejected.
 	overCore := filepath.Join(tmp, "OVER.md")
