@@ -3,7 +3,7 @@
 > Generated directly from published Axiloom `knowledge` nodes (`accepted`, `superseded`, `deprecated`, `retired`). Do not hand-edit; refresh via `axiloom spec sync --commit`.
 
 - **Project:** `Semantic Cores` (`proj_rxp3gmqcbt3q5oorwj5syeycnm`)
-- **Board Sequence (`board_seq`):** `296`
+- **Board Sequence (`board_seq`):** `298`
 - **Published Nodes:** `15` (`22` epistemic edges)
 - **Artifacts:** [SPEC-COMPILED.md](./SPEC-COMPILED.md) · [spec-graph.json](./spec-graph.json) · `./specs/<KEY>.md`
 
@@ -25,4 +25,4 @@
 | [CONF-001](./specs/CONF-001.md) | `conformance` | `deprecated` | `supported` | r2 (`rev_yy2cr4fbwdxtoqwarnjlqazree`) | CONF-001: Legacy Python Conformance Suite (Deprecated — Superseded by CONF-002) |
 | [CONF-002](./specs/CONF-002.md) | `conformance` | `accepted` | `supported` | r2 (`rev_6njsxdm5vazy6h2hfoih7co2s4`) | CONF-002: Go Offline Two-Plane, Resolver, Delivery & CLI Conformance Suite |
 | [CONF-003](./specs/CONF-003.md) | `conformance` | `accepted` | `supported` | r1 (`rev_hsn2o2bp3jgwcirxirinckfm3u`) | CONF-003: Go Bare-Profile Eval Isolation, Local Adapter & Reversible Marker Diagnostics Conformance Suite |
-| [CONF-004](./specs/CONF-004.md) | `conformance` | `accepted` | `unsupported` | r3 (`rev_b2pwsysq37ca7wamd5vsvocliq`) | CONF-004: Universal Writer Core, Mixins & Reference-Free Four-Stage Evaluation Conformance & Calibration Suite |
+| [CONF-004](./specs/CONF-004.md) | `conformance` | `accepted` | `supported` | r4 (`rev_tt5chsi5rog2t3zrkn7z6m35e4`) | CONF-004: Universal Writer Core, Mixins & Reference-Free Four-Stage Evaluation Conformance & Calibration Suite |

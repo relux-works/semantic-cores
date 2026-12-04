@@ -1,7 +1,7 @@
 # Semantic Cores — Unified Compiled Specification
 
 - **Project ID:** `proj_rxp3gmqcbt3q5oorwj5syeycnm`
-- **Board Sequence (`board_seq`):** `296`
+- **Board Sequence (`board_seq`):** `298`
 - **Published Nodes:** `15` (`22` support edges)
 
 ## Table of Contents
@@ -1847,7 +1847,7 @@ Executable pure Go 1.25 standard-library conformance suite (zero live external p
 
 ### CONF-004: Universal Writer Core, Mixins & Reference-Free Four-Stage Evaluation Conformance & Calibration Suite
 
-- **Key:** `CONF-004` · **Type:** `conformance` · **State:** `accepted` · **Support:** `unsupported` · **Depth:** `3` · **Revision:** `r3` (`rev_b2pwsysq37ca7wamd5vsvocliq`)
+- **Key:** `CONF-004` · **Type:** `conformance` · **State:** `accepted` · **Support:** `supported` · **Depth:** `3` · **Revision:** `r4` (`rev_tt5chsi5rog2t3zrkn7z6m35e4`)
 - **Grounded On:** `SPEC-004`, `SPEC-006`
 
 # CONF-004: Universal Writer Core, Mixins & Reference-Free Four-Stage Evaluation Conformance & Calibration Suite

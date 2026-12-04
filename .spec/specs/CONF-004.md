@@ -1,6 +1,6 @@
-<!-- axiloom-spec-sync: key=CONF-004 type=conformance state=accepted rev_no=3 rev_id=rev_b2pwsysq37ca7wamd5vsvocliq -->
+<!-- axiloom-spec-sync: key=CONF-004 type=conformance state=accepted rev_no=4 rev_id=rev_tt5chsi5rog2t3zrkn7z6m35e4 -->
 
-> **Key:** `CONF-004` · **Type:** `conformance` · **State:** `accepted` · **Support:** `unsupported` · **Revision:** `r3` (`rev_b2pwsysq37ca7wamd5vsvocliq`)
+> **Key:** `CONF-004` · **Type:** `conformance` · **State:** `accepted` · **Support:** `supported` · **Revision:** `r4` (`rev_tt5chsi5rog2t3zrkn7z6m35e4`)
 > **Grounded On:** [SPEC-004](./SPEC-004.md), [SPEC-006](./SPEC-006.md)
 
 # CONF-004: Universal Writer Core, Mixins & Reference-Free Four-Stage Evaluation Conformance & Calibration Suite
