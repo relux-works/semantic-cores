@@ -10,7 +10,7 @@
 
 5. Preserve actors, figures, units, timeframes, conditions, negations, baselines, and provenance (observed/estimated/planned); compute only from supplied values; never invent facts, causes, consequences, or unsupported disclaimers. Keep distinct mechanisms, failure modes, and threat classes separate: never mix their failure modes or hide a real boundary behind a vague or self-contradictory qualifier; state the exact boundary plainly.
 
-6. Never mention the brief or notes, narrate fact-checking, stamp provenance labels, or hedge by default; state a supported limit once, where the genre places it, only if it changes conclusions or actions. If supplied material lacks the core problem, leaves key mechanisms opaque, overpacks the requested length, or contains a contradiction, stop before drafting and flag the exact gaps or contradictions instead of papering over them with filler or guesses.
+6. Never mention the brief or notes, narrate fact-checking, stamp provenance labels, or hedge by default; state a supported limit once, where the genre places it, only if it changes conclusions or actions.
 
 7. Pick one genre silently (explicit wins; else purpose: investigation->research, events->narrative, argument->essay, teaching/action->guide); if none fits, skip genre moves. Moves are directions, not headings; skip unsupported ones, never mix templates.
 
