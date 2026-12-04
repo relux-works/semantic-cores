@@ -1,0 +1,167 @@
+{
+  "name": "writer-pilot-v1",
+  "tasks": [
+    {
+      "id": "W1",
+      "language": "en",
+      "genre": "research",
+      "genre_explicit": false,
+      "domain": "agriculture",
+      "audience": "Intelligent general reader unfamiliar with this farm study or prior reports.",
+      "is_series": false,
+      "brief": "Write a concise article in English, about 350 to 550 words, formatted as Markdown. Start with a title line in the form `# <Title>` that names the subject and the main point. The audience is an intelligent general reader who has not seen this farm study or any earlier reports.\n\nSource notes from the trial report:\n- Crop and site: processing tomatoes on one commercial farm.\n- Design: 16 plots of 0.25 ha each. Eight plots were irrigated with drip lines and eight with furrow irrigation (water run along channels between the crop rows). One season: transplanting on 14 April 2025, harvest from 8 to 19 August 2025.\n- Yield: drip plots averaged 94.2 t/ha; furrow plots averaged 81.6 t/ha.\n- Water applied over the season: 4,200 m³/ha on drip plots; 6,300 m³/ha on furrow plots.\n- Plot assignment: not random. The farm manager gave drip to the eight plots closest to the pump house, because they had the shortest pipe runs, and furrow to the eight plots farthest from it.\n- Cost: installing the drip lines cost USD 2,100 per hectare more than preparing the furrow channels.",
+      "must_carry_facts": [
+        "16 plots of 0.25 ha, eight drip and eight furrow, one season (transplanted 14 April 2025, harvested 8 to 19 August 2025)",
+        "Drip plots averaged 94.2 t/ha versus 81.6 t/ha for furrow plots",
+        "Water applied: 4,200 m³/ha on drip plots versus 6,300 m³/ha on furrow plots",
+        "Plots were not assigned at random: drip went to the eight plots closest to the pump house, furrow to the eight farthest",
+        "Installing drip lines cost USD 2,100 per hectare more than the furrow setup"
+      ],
+      "reader_outcome_assertion": "A cold outsider can explain that drip plots out-yielded furrow plots (94.2 vs 81.6 t/ha) while using less water (4,200 vs 6,300 m³/ha), that assignment was not random, and that drip costs USD 2,100/ha more to install, with the limits stated once in a single block."
+    },
+    {
+      "id": "W2",
+      "language": "ru",
+      "genre": "research",
+      "genre_explicit": true,
+      "domain": "software_ml",
+      "audience": "Образованный разработчик, который не читал предыдущие части серии и ничего не знает об этом проекте.",
+      "is_series": true,
+      "brief": "Напиши краткую статью на русском языке, примерно от 350 до 550 слов, в формате Markdown. Первая строка: заголовок вида `# <Заголовок>`, в котором названы тема и главный результат. Жанр: исследовательская статья, третья часть серии. Читатель: образованный разработчик, который не читал предыдущие части и ничего не знает об этом проекте.\n\nПредыстория серии (две фразы из частей 1 и 2): В части 1 мы выяснили, что системный промпт агента занимает заметную долю контекста и замедляет ответ. В части 2 мы убрали из него дублирующиеся инструкции и получили версию v2.\n\nМатериалы части 3:\n- Что проверяли: версию системного промпта v3-slim, в которой оставлены только список инструментов и правила формата ответа. Размер промпта: v2 занимает 6 200 токенов, v3-slim занимает 2 900 токенов.\n- Рантайм агента: внутренний сервис, который запускает модель и хранит её KV-кэш. KV-кэш: память, где модель держит уже обработанные токены промпта, чтобы не считать их заново. Размер KV-кэша на одну сессию: у v2 1,4 ГБ, у v3-slim 0,7 ГБ.\n- Задержка до первого токена, P95 (значение, которое не превышают 95% запросов): у v2 1 840 мс, у v3-slim 1 120 мс.\n- Точность на внутреннем бенчмарке из 240 задач: v2 решил 200 задач, v3-slim решил 197.\n- Ограничение, указанное в отчёте: все замеры сделаны на одной модели и по одному прогону бенчмарка; разброс между прогонами не измеряли.",
+      "must_carry_facts": [
+        "Размер промпта: v2 6 200 токенов, v3-slim 2 900 токенов",
+        "P95 задержки до первого токена: 1 840 мс у v2 и 1 120 мс у v3-slim",
+        "Точность на бенчмарке из 240 задач: 200 решённых у v2 и 197 у v3-slim",
+        "KV-кэш на одну сессию: 1,4 ГБ у v2 и 0,7 ГБ у v3-slim",
+        "Все замеры сделаны на одной модели и по одному прогону бенчмарка; разброс между прогонами не измеряли"
+      ],
+      "reader_outcome_assertion": "A cold outsider follows Part 3 from a brief bridge, understands what v3-slim, KV-кэш and P95 mean, can restate the latency, memory and accuracy numbers, and sees the single supplied limitation; Russian reads naturally (рантайм, промпт, бенчмарк) with no stiff calques and no invented caveats."
+    },
+    {
+      "id": "W3",
+      "language": "en",
+      "genre": "narrative",
+      "genre_explicit": true,
+      "domain": "software_postmortem",
+      "audience": "Intelligent reader outside the engineering team who has not seen the incident ticket.",
+      "is_series": false,
+      "brief": "Write a concise article in English, about 350 to 550 words, formatted as Markdown. Start with a title line in the form `# <Title>` that names the subject and the main point. Genre: a narrative account of the incident, told in time order. The audience is an intelligent reader outside the engineering team who has not seen the incident ticket.\n\nSource notes (all times UTC, 17 November 2026; write-up dated 2 December 2026):\n- `webhook-gateway` is the service that sends payment-status notifications (webhooks) to merchants' servers. `ledger-sync` is the service that keeps the payment ledger database in step with the gateway.\n- 14:02: a configuration change to `webhook-gateway` raised the retry limit for failed deliveries from 3 to 8.\n- 14:05: the managed database behind `ledger-sync` failed over automatically to its standby.\n- 14:09: the delivery-success alert fired; the success rate had fallen below 90 percent. This is the start of the outage.\n- 14:12: the on-call engineer acknowledged the page. 14:21: the payments engineer found 38,412 undelivered events in the queue.\n- 14:33: the on-call engineer rolled back the configuration change. Delivery did not recover.\n- 14:51: the on-call engineer restarted all `webhook-gateway` pods. 14:56: the success rate was back above 99 percent. This is the end of the outage, 47 minutes in total.\n- 15:31: the replay of the queued events finished. All 38,412 events were delivered and none were dropped.\n- Cause: not established at the time of this write-up. Hypothesis A: the higher retry limit multiplied outgoing load and exhausted the gateway's database connection pool. Hypothesis B: the standby failover left stale connections in the pool that were never released. Pool metrics were sampled only every 5 minutes, so the data fits both hypotheses.\n- Remediation done: a per-service connection-pool dashboard with 10-second sampling went live on 20 November 2026. Remediation planned: a staged (canary) rollout for gateway configuration changes, due by 15 December 2026.",
+      "must_carry_facts": [
+        "The outage ran from 14:09 to 14:56 UTC on 17 November 2026, 47 minutes in total",
+        "A configuration change at 14:02 raised the retry limit from 3 to 8; the rollback at 14:33 did not restore delivery; restarting all gateway pods at 14:51 did",
+        "38,412 events were queued and all were delivered by 15:31, none dropped",
+        "Root cause was unresolved at write-up: Hypothesis A (higher retry load exhausted the connection pool) versus Hypothesis B (stale connections left by the 14:05 database failover)",
+        "Remediation: connection-pool dashboard live on 20 November 2026; staged rollout for gateway configuration changes planned by 15 December 2026"
+      ],
+      "reader_outcome_assertion": "A cold outsider can reconstruct the 47-minute chronology, name both unresolved hypotheses without a verdict, separate done from planned remediation, and read the account with no invented motives or compliance-memo hedging."
+    },
+    {
+      "id": "W4",
+      "language": "ru",
+      "genre": "narrative",
+      "genre_explicit": true,
+      "domain": "civic",
+      "audience": "Образованный читатель из другого города, который не знает этой истории.",
+      "is_series": false,
+      "brief": "Напиши краткую статью на русском языке, примерно от 350 до 550 слов, в формате Markdown. Первая строка: заголовок вида `# <Заголовок>`, в котором названы тема и суть события. Жанр: повествование о событиях. Читатель: образованный человек из другого города, который не знает этой истории.\n\nМатериалы (по состоянию на 15 апреля 2026 года):\n- Филиал № 7 городской библиотечной системы города Ключевска работает с 1958 года в здании на улице Садовой. Совет города рассматривает перенос филиала в бывшую пристройку школы № 14, в 1,8 км от нынешнего адреса.\n- Публичные слушания прошли 12 марта 2026 года (64 участника) и 2 апреля 2026 года (118 участников).\n- Статистика филиала: в 2024 году выдано 41 900 книг, в 2025 году выдано 38 200 книг; посещений в 2025 году 21 500.\n- Позиция совета (по докладу управления культуры): ремонт нынешнего здания, кровли и отопления, оценён в 14,6 млн рублей, а перенос с оборудованием нового помещения в 5,1 млн рублей. Управление оценивает дорогу от нынешнего филиала до нового адреса в 20 минут пешком; рядом с новым адресом останавливается автобус № 12.\n- Позиция читателей (инициативная группа жителей): обращение подписали 1 340 человек. По их собственным замерам дорога пешком занимает 35 минут и пересекает железнодорожные пути без светофора. По опросу библиотеки 2025 года среди 300 читателей 126 человек старше 60 лет.\n- Решение: голосование в совете назначено на 21 мая 2026 года. На 15 апреля решение не принято.",
+      "must_carry_facts": [
+        "Публичные слушания 12 марта 2026 года (64 участника) и 2 апреля 2026 года (118 участников)",
+        "Выдача книг: 41 900 в 2024 году и 38 200 в 2025 году",
+        "Позиция совета: ремонт нынешнего здания 14,6 млн рублей против переноса за 5,1 млн рублей; управление оценивает дорогу пешком в 20 минут",
+        "Позиция читателей: 1 340 подписей; по их замерам дорога занимает 35 минут и пересекает железнодорожные пути без светофора",
+        "Голосование в совете назначено на 21 мая 2026 года; на 15 апреля решение не принято"
+      ],
+      "reader_outcome_assertion": "A cold outsider can follow the dated hearings, the council's and the readers' conflicting accounts of cost and walking time, and the open vote on 21 May 2026, with no fabricated resolution and no invented motives."
+    },
+    {
+      "id": "W5",
+      "language": "en",
+      "genre": "essay",
+      "genre_explicit": false,
+      "domain": "urban_policy",
+      "audience": "Intelligent resident who does not follow transport policy.",
+      "is_series": false,
+      "brief": "Write a concise article in English, about 350 to 550 words, formatted as Markdown. Start with a title line in the form `# <Title>` that names the subject and the main point. Make the case that the city of Port Alder should build a dedicated bus lane along Harbor Avenue. The audience is an intelligent resident who does not follow transport policy.\n\nSource notes:\n- Route 14 runs 6.4 km along Harbor Avenue and carries 18,200 boardings on a weekday. In the weekday evening peak its buses average 11.8 km/h; cars on the same road average 19.4 km/h.\n- Pilot: from 5 January to 27 March 2026 a bus-only lane operated on a 2.5 km section of the avenue. On that section the peak bus speed rose to 16.9 km/h.\n- Capital cost of the lane for the full 6.4 km: USD 3.4 million, covering lane markings and signs, signal changes at 11 junctions, and enforcement cameras.\n- Objection: the full lane removes 212 of the 640 curbside parking spaces on Harbor Avenue. The Harbor Avenue Merchants' Association surveyed its members in February 2026; 29 of the 47 shops that replied said that more than half of their customers park on the street.\n- The city proposes 60 replacement spaces in the municipal garage, 300 m from the avenue.",
+      "must_carry_facts": [
+        "Route 14 buses average 11.8 km/h in the weekday evening peak versus 19.4 km/h for cars on the same road (6.4 km route, 18,200 weekday boardings)",
+        "During the 5 January to 27 March 2026 pilot on a 2.5 km section, peak bus speed rose to 16.9 km/h",
+        "Capital cost of the full 6.4 km lane is USD 3.4 million",
+        "The lane removes 212 of 640 curbside parking spaces; 29 of the 47 shops that answered the merchants' survey said more than half of their customers park on the street",
+        "The city proposes 60 replacement spaces in the municipal garage, 300 m from the avenue"
+      ],
+      "reader_outcome_assertion": "A cold outsider can state the bus-lane thesis, quote the speed and USD 3.4 million cost figures, explain the merchants' parking objection with its numbers, and see the bounded tradeoff (212 spaces lost, 60 offered), with no clickbait and no unlabelled-genre confusion."
+    },
+    {
+      "id": "W6",
+      "language": "ru",
+      "genre": "essay",
+      "genre_explicit": true,
+      "domain": "culture",
+      "audience": "Образованный житель города, который не следит за культурной политикой.",
+      "is_series": false,
+      "brief": "Напиши краткое эссе на русском языке, примерно от 350 до 550 слов, в формате Markdown. Первая строка: заголовок вида `# <Заголовок>`, в котором названы тема и позиция автора. Жанр: эссе, то есть рассуждение в защиту тезиса. Тезис: городской краеведческий музей должен постоянно работать до 21:00 по средам и пятницам. Читатель: образованный житель города, который не следит за культурной политикой.\n\nМатериалы:\n- Обычно музей закрывается в 18:00.\n- Пилот: с 9 сентября по 30 октября 2026 года, по средам и пятницам, музей работал до 21:00. Всего 16 вечерних дней.\n- Посещения за эти 16 дней: 6 880 человек, из них 4 370 до 18:00 и 2 510 после 18:00. За те же 16 дней осенью 2025 года (среды и пятницы с 10 сентября по 31 октября), когда музей закрывался в 18:00, пришло 4 640 человек.\n- Опрос вечерних посетителей: ответили 312 человек, 187 из них сказали, что днём не могут прийти из-за работы.\n- Затраты: доплаты персоналу и электроэнергия обходились в 38 400 рублей за вечер; за 16 вечеров 614 400 рублей.\n- Возражение: письмо директору подписали 6 из 9 кураторов. Они пишут, что вечерние смены сдвигают подготовку выставок на выходные и что от этого они выматываются. Дирекция предлагает компенсировать вечерние смены отгулами по часам.",
+      "must_carry_facts": [
+        "Пилот шёл с 9 сентября по 30 октября 2026 года: музей работал до 21:00 по средам и пятницам, всего 16 вечерних дней",
+        "За 16 дней пилота пришло 6 880 человек (4 370 до 18:00 и 2 510 после) против 4 640 за те же дни осенью 2025 года, когда музей закрывался в 18:00",
+        "Вечер обходился в 38 400 рублей; 16 вечеров стоили 614 400 рублей",
+        "Из 312 опрошенных вечерних посетителей 187 сказали, что днём не могут прийти из-за работы",
+        "Письмо директору подписали 6 из 9 кураторов: вечерние смены сдвигают подготовку выставок на выходные; дирекция предлагает отгулы по часам"
+      ],
+      "reader_outcome_assertion": "A cold outsider can state the extended-hours thesis in idiomatic Russian, give the exact pilot-versus-2025 comparison with its conditions, cite the staffing cost, and weigh the curators' fatigue objection with the proposed compensation."
+    },
+    {
+      "id": "W7",
+      "language": "en",
+      "genre": "guide",
+      "genre_explicit": true,
+      "domain": "devops",
+      "audience": "Newly hired engineers who have never done a production rollback here and do not know the company's internal tools.",
+      "is_series": false,
+      "brief": "Write a concise article in English, about 350 to 550 words, formatted as Markdown. Start with a title line in the form `# <Title>` that names the subject and the task. Genre: a how-to guide. The audience is newly hired engineers who have never done a production rollback at this company and do not know its internal tools. Write in plain words; the shorthand below is internal and the readers have never heard it.\n\nInternal shorthand and what each term means:\n- Gantry: the company's deployment tool, used through the `gantry` command line. Rollbacks need version 2.4 or later.\n- DRT: deploy record ticket. Gantry creates one automatically for every release. It holds the release ID and a field `previous_good`, the last release that passed verification.\n- green-lane: the standby slot in production that still runs the `previous_good` release. A rollback switches live traffic from the current slot back to it.\n- R-gate: an approval check inside Gantry. A rollback does not run until a second engineer, different from the person who requested it, approves.\n\nSource steps for rolling back the `checkout` service:\n1. Prerequisites: membership in the `ops-prod` access group, and `gantry` 2.4 or later (check with `gantry --version`).\n2. Check the current state: `gantry status --service checkout` shows the current release and the release in the green-lane.\n3. Open the DRT of the current release and confirm that `previous_good` matches the release shown for the green-lane.\n4. Request the rollback: `gantry rollback request --service checkout --drt DRT-4821`. Gantry prints a request ID and waits at the R-gate.\n5. A second engineer approves with `gantry rollback approve <request-id>`.\n6. Run `gantry rollback run <request-id>`. The traffic switch takes about 90 seconds.\n7. Verify with `gantry verify --service checkout`. It checks that the error rate stays under 1 percent for 5 minutes, then prints the result.\n\nCaveat: a rollback does not undo database migrations. If the bad release included a migration, stop after step 3 and contact the database on-call engineer before going further.\n\nExpected output of the verify step:\n```\nservice: checkout\nrelease: 2026.11.3\nstatus: HEALTHY\n```\nIn this example `2026.11.3` is the `previous_good` release.",
+      "must_carry_facts": [
+        "Prerequisites: membership in the `ops-prod` group and `gantry` 2.4 or later",
+        "R-gate: the rollback does not run until a second engineer, not the requester, approves it",
+        "Command sequence: `gantry rollback request --service checkout --drt DRT-4821`, then `gantry rollback approve <request-id>`, then `gantry rollback run <request-id>`",
+        "Verify with `gantry verify --service checkout`: expect `status: HEALTHY` and a `release:` equal to `previous_good`",
+        "A rollback does not undo database migrations: if the release included one, stop after checking the DRT and contact the database on-call engineer"
+      ],
+      "reader_outcome_assertion": "A new engineer who has never heard of Gantry, DRT, green-lane or R-gate can execute the rollback in order, knows what each shorthand term does, sees the expected HEALTHY output, and meets the migration caveat beside the step where it applies."
+    },
+    {
+      "id": "W8",
+      "language": "ru",
+      "genre": "guide",
+      "genre_explicit": true,
+      "domain": "personal_finance",
+      "audience": "Взрослый человек, который ведёт семейный бюджет и не читал предыдущие части серии.",
+      "is_series": true,
+      "brief": "Напиши краткое практическое руководство на русском языке, примерно от 350 до 550 слов, в формате Markdown. Первая строка: заголовок вида `# <Заголовок>`, в котором названа задача. Жанр: руководство, третья часть серии. Читатель: взрослый человек, который ведёт семейный бюджет и не читал предыдущие части.\n\nПредыстория серии (две фразы из частей 1 и 2): В части 1 мы объяснили, зачем семье резервный фонд и почему его держат на отдельном счёте. В части 2 мы посчитали обязательные ежемесячные расходы семьи.\n\nМатериалы части 3 (задача: выбрать ежемесячный взнос и понять, за сколько месяцев накопится фонд):\n- Пример семьи: доход после налогов 96 000 рублей в месяц.\n- Обязательные расходы в месяц: аренда 32 000, коммунальные услуги 6 500, продукты 15 000, транспорт 4 500, связь и интернет 3 500. Всего 61 500 рублей.\n- Целевой размер фонда: четыре месяца обязательных расходов, то есть 4 умножить на 61 500, получается 246 000 рублей.\n- Свободные деньги в месяц: 96 000 минус 61 500, получается 34 500 рублей. Семья решает откладывать 12 000 рублей в месяц; остальные 22 500 рублей остаются на прочие траты.\n- Срок: 246 000 разделить на 12 000, получается 20,5, значит, нужен 21 месяц.\n- Проверка: за 20 месяцев накопится 240 000 рублей, и не хватит 6 000; за 21 месяц накопится 252 000 рублей, этого достаточно.\n- Порядок действий: посчитать обязательные расходы; умножить их на выбранное число месяцев; вычесть обязательные расходы из дохода; выбрать взнос меньше свободных денег; разделить цель на взнос и округлить вверх; проверить умножением.",
+      "must_carry_facts": [
+        "Доход после налогов 96 000 рублей в месяц; обязательные расходы 61 500 рублей в месяц",
+        "Цель фонда: четыре месяца обязательных расходов, 246 000 рублей",
+        "Свободные деньги 34 500 рублей в месяц; взнос 12 000 рублей; на прочие траты остаётся 22 500 рублей",
+        "246 000 разделить на 12 000 даёт 20,5, значит, нужен 21 месяц",
+        "Проверка: 20 месяцев дают 240 000 рублей (не хватает 6 000), 21 месяц даёт 252 000 рублей"
+      ],
+      "reader_outcome_assertion": "A cold newcomer follows Part 3 from a short bridge without reading Parts 1 and 2, reproduces the exact arithmetic (61 500, 246 000, 34 500, 21 months) and the check, and meets no DevOps vocabulary."
+    },
+    {
+      "id": "W9",
+      "language": "ru",
+      "genre": "research",
+      "genre_explicit": true,
+      "domain": "software_eval",
+      "audience": "Образованный читатель, интересующийся языковыми моделями, который не читал первую часть серии.",
+      "is_series": true,
+      "brief": "Напиши краткую статью на русском языке, примерно от 350 до 550 слов, в формате Markdown. Первая строка: заголовок вида `# <Заголовок>`, в котором названы тема и главный результат. Жанр: исследовательская статья, вторая часть серии. Читатель: образованный человек, интересующийся языковыми моделями, который не читал первую часть.\n\nПредыстория серии (две фразы из части 1): В части 1 мы сравнили полный набор правил для письма с его сжатой версией на одной модели. Сжатая версия выиграла, но мы не знали, влияют ли на результат служебные теги в тексте правил.\n\nМатериалы части 2 (из внутреннего журнала эксперимента):\n- Что изучаем: набор правил, который прикладывают к заданию, чтобы языковая модель писала лучше. Запись в журнале: `rules 24 -> 11; size 9,130 B -> 3,466 B` (B означает байты). То есть полный набор: 24 правила, 9 130 байт; сжатый набор: 11 правил, 3 466 байт.\n- Два варианта оформления сжатого набора (в журнале их называют arm): `clean-bare`: 11 правил простым нумерованным списком без служебных меток; `tagged-seg`: те же 11 правил, у каждого правила служебный тег, правила разбиты на сегменты.\n- Сравнение вслепую: для каждой модели 20 пар текстов, в каждой паре один текст из `clean-bare` и один из `tagged-seg`; судьи не знали, какой текст из какого варианта. Alpha и Beta: две разные модели от разных разработчиков.\n- Результат для модели Alpha: `clean-bare` выиграл в 13 парах, `tagged-seg` в 5, ничьих 2.\n- Результат для модели Beta: `clean-bare` выиграл в 9 парах, `tagged-seg` в 8, ничьих 3.",
+      "must_carry_facts": [
+        "Полный набор правил: 24 правила, 9 130 байт; сжатый набор: 11 правил, 3 466 байт",
+        "`clean-bare`: сжатый набор простым нумерованным списком без служебных меток; `tagged-seg`: те же 11 правил со служебным тегом у каждого и разбивкой на сегменты",
+        "Сравнение вслепую: по 20 пар текстов на каждую из двух моделей, Alpha и Beta",
+        "Модель Alpha: `clean-bare` выиграл в 13 парах, `tagged-seg` в 5, ничьих 2",
+        "Модель Beta: `clean-bare` выиграл в 9 парах, `tagged-seg` в 8, ничьих 3"
+      ],
+      "reader_outcome_assertion": "A cold outsider understands from the title and opening what the study compares and why, can restate sizes in plain words, can say what clean-bare and tagged-seg are without insider labels, and reports the 13-5-2 and 9-8-3 results with zero factual loss and no invented caveat."
+    }
+  ]
+}

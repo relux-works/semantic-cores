@@ -36,6 +36,7 @@ go test -race -count=1 ./...
 go run ./cmd/semcore check --project . --core developer-writer
 ```
 
-## Status
+## Reports & Status
 
-Draft v1; not yet evaluated in live runs. No quality or benchmark claims are made until the four-stage evaluation specification is executed. `cores/developer-writer/` remains the active default.
+- **Three-arm pilot report:** [`reports/pilot-3arm-20261204.md`](reports/pilot-3arm-20261204.md) (`40/40` live calibration across Claude Opus 5.5 and Codex `gpt-6-astra`, `81` live isolated articles across `W1..W9` × `3` arms × `3` vendor models, `162` cross-family judgments, `0` `INFRA_ERROR`).
+- **Status:** Draft v1 — three-arm pilot complete; promotion status `BLOCKED` pending the uncontaminated blind human gate and adjudication of the single-ballot Stage 2 gap vs `bare` on `gemini-4-hydrogen-high`. `cores/developer-writer/` remains the active default until promotion criteria pass.

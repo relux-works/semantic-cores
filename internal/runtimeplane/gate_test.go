@@ -82,3 +82,22 @@ func TestGateSkillRejectsEvalRoutingAndEvalFiles(t *testing.T) {
 		t.Fatalf("expected EVAL_METADATA_LEAK and SKILL_EVAL_FILE_LEAK, got %v", viols)
 	}
 }
+
+// SC-WRIT-020: Judge schema tokens belong exclusively to the eval plane.
+func TestWriterJudgeSchemaLeaks(t *testing.T) {
+	for _, token := range []string{"lead.clear", "facts_preserved", "must_carry_facts", "LEAD.CLEAR", "FACTS_PRESERVED"} {
+		t.Run(token, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "CORE.md")
+			if err := os.WriteFile(path, []byte("1. Require "+token+".\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			v, _, err := GateCore(path, 3500)
+			if err != nil || len(v) != 1 || v[0].Code != "EVAL_METADATA_LEAK" {
+				t.Fatalf("err=%v violations=%v", err, v)
+			}
+		})
+	}
+	if v := ScanText("CORE.md", "1. Preserve facts and keep the lead clear.\n"); len(v) != 0 {
+		t.Fatal(v)
+	}
+}

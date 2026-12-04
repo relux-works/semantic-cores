@@ -22,6 +22,7 @@ import (
 	"github.com/relux-works/semantic-cores/internal/runtimeplane"
 	"github.com/relux-works/semantic-cores/internal/skills"
 	"github.com/relux-works/semantic-cores/internal/wordchoice"
+	"github.com/relux-works/semantic-cores/internal/writereval"
 )
 
 func main() {
@@ -43,6 +44,7 @@ Usage:
   semcore pin-fixtures <COMMIT> [OUTPUT_DIR]
   semcore runtime [--project DIR] [--core NAME] [--role-guidance FILE]... [--evaluation] [--json]
   semcore discover [--project DIR]
+  semcore writer-eval {calibrate|run|judge|report|blind-export} [--help]
   semcore eval run --suite FILE --out DIR [--core CORE] [--harnesses claude,codex,agy] [--live] [--timeout 10m]
   semcore eval judge --run-dir DIR --harness claude|codex|agy [--model M] [--effort E] [--live]
   semcore eval report --run-dir DIR [--out FILE]
@@ -80,6 +82,8 @@ func run(args []string) int {
 		return cmdRuntime(args[1:])
 	case "discover":
 		return cmdDiscover(args[1:])
+	case "writer-eval":
+		return cmdWriterEval(args[1:])
 	case "eval":
 		return cmdEval(args[1:])
 	case "markers":
@@ -827,5 +831,145 @@ func cmdEvalReport(args []string) int {
 		}
 	}
 	fmt.Print(md)
+	return 0
+}
+
+// cmdWriterEval exposes the reference-free writer protocol. All model execution
+// remains behind an explicit --live flag in the package runner.
+func cmdWriterEval(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "writer-eval requires calibrate, run, judge, report, or blind-export")
+		return 2
+	}
+	sub := args[0]
+	if sub != "calibrate" && sub != "run" && sub != "judge" && sub != "report" && sub != "blind-export" {
+		fmt.Fprintf(os.Stderr, "unknown writer-eval subcommand %q\n", sub)
+		return 2
+	}
+	fs := flag.NewFlagSet("writer-eval "+sub, flag.ContinueOnError)
+	var suite, pairs, runDir, out, outDir, keyOut, model, tasks, arms, models, judges, project string
+	var live, resume bool
+	var concurrency, samples int
+	var timeout time.Duration
+	switch sub {
+	case "calibrate", "run", "judge":
+		fs.BoolVar(&live, "live", false, "explicitly opt in to live model calls")
+		fs.BoolVar(&resume, "resume", false, "resume successful matching cells and calls")
+		fs.IntVar(&concurrency, "concurrency", 4, "bounded concurrent cells")
+		fs.DurationVar(&timeout, "timeout", 8*time.Minute, "timeout per isolated model call")
+		if sub == "run" {
+			fs.StringVar(&suite, "suite", "", "pilot suite JSON")
+			fs.StringVar(&tasks, "tasks", "", "comma-separated task IDs")
+			fs.StringVar(&arms, "arms", "bare,developer-writer,writer", "comparison arms")
+			fs.StringVar(&models, "models", writereval.DefaultModels, "harness:model:effort specs")
+			fs.IntVar(&samples, "samples", 3, "replicates per task/model/arm")
+			fs.StringVar(&project, "project", ".", "project root containing cores")
+		} else {
+			fs.StringVar(&judges, "judges", writereval.DefaultJudges, "two independent harness:model:effort judge specs")
+		}
+		if sub == "judge" {
+			fs.StringVar(&runDir, "run-dir", "", "existing run directory; place live calibration.json here before live scoring")
+		} else {
+			fs.StringVar(&out, "out", "", "artifact directory outside Git; defaults to a fresh temp directory")
+		}
+		if sub == "calibrate" {
+			fs.StringVar(&pairs, "pairs", "", "minimal-pair calibration JSON")
+		}
+	case "report":
+		fs.StringVar(&runDir, "run-dir", "", "existing run directory")
+		fs.StringVar(&out, "out", "", "Markdown report file (stdout when omitted)")
+	case "blind-export":
+		fs.StringVar(&runDir, "run-dir", "", "existing run directory")
+		fs.StringVar(&tasks, "tasks", "", "required comma-separated task IDs")
+		fs.StringVar(&model, "model", "", "optional writer model or harness:model:effort filter")
+		fs.StringVar(&outDir, "out-dir", "", "empty human packet directory")
+		fs.StringVar(&keyOut, "key-out", "", "sealed JSON key outside every Git repository and packet directory")
+	}
+	if e := fs.Parse(args[1:]); e != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "WRITER_EVAL_ARGS_INVALID: unexpected positional arguments")
+		return 2
+	}
+	if (sub == "run" || sub == "calibrate" || sub == "judge") && (concurrency < 1 || timeout <= 0 || (sub == "run" && samples < 1)) {
+		fmt.Fprintln(os.Stderr, "WRITER_EVAL_ARGS_INVALID: concurrency, timeout, and samples must be positive")
+		return 2
+	}
+	csv := func(s string) []string {
+		if strings.TrimSpace(s) == "" {
+			return nil
+		}
+		parts := strings.Split(s, ",")
+		for i := range parts {
+			parts[i] = strings.TrimSpace(parts[i])
+		}
+		return parts
+	}
+	opts := writereval.Options{Project: project, OutDir: out, RunDir: runDir, Live: live, Resume: resume, Concurrency: concurrency, Samples: samples, Timeout: timeout, Arms: csv(arms), Tasks: csv(tasks)}
+	var e error
+	if models != "" {
+		opts.Models, e = writereval.ParseSpecs(models, timeout)
+	}
+	if e == nil && judges != "" {
+		opts.Judges, e = writereval.ParseSpecs(judges, timeout)
+	}
+	if e != nil {
+		fmt.Fprintln(os.Stderr, e)
+		return 2
+	}
+	if (sub == "run" && suite == "") || (sub == "calibrate" && pairs == "") || ((sub == "judge" || sub == "report" || sub == "blind-export") && runDir == "") {
+		fmt.Fprintln(os.Stderr, "WRITER_EVAL_ARGS_INVALID: missing required input path")
+		return 2
+	}
+	if (sub == "run" || sub == "calibrate") && out == "" {
+		opts.OutDir, e = os.MkdirTemp("", "writer-eval-"+sub+"-")
+		if e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			return 1
+		}
+	}
+	switch sub {
+	case "run":
+		var s writereval.PilotSuite
+		s, e = writereval.LoadSuite(suite)
+		if e == nil {
+			_, e = writereval.Run(context.Background(), s, opts)
+		}
+	case "calibrate":
+		var p writereval.CalibrationPairs
+		p, e = writereval.LoadCalibrationPairs(pairs)
+		if e == nil {
+			_, e = writereval.Calibrate(context.Background(), p, opts)
+		}
+	case "judge":
+		_, e = writereval.Judge(context.Background(), opts)
+	case "report":
+		var report string
+		report, e = writereval.Report(runDir)
+		if e == nil {
+			if out == "" {
+				fmt.Print(report)
+			} else {
+				e = os.WriteFile(out, []byte(report), 0o600)
+			}
+		}
+	case "blind-export":
+		_, e = writereval.BlindExport(writereval.BlindExportOptions{RunDir: runDir, OutDir: outDir, KeyOut: keyOut, Tasks: csv(tasks), Model: model})
+	}
+	if e != nil {
+		fmt.Fprintln(os.Stderr, e)
+		return 1
+	}
+	if sub != "report" {
+		dest := opts.OutDir
+		if sub == "judge" {
+			dest = runDir
+		}
+		if sub == "blind-export" {
+			dest = outDir
+		}
+		fmt.Printf("OK: writer-eval %s artifacts: %s (live=%t)\n", sub, dest, live)
+	}
 	return 0
 }

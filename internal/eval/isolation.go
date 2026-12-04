@@ -411,10 +411,18 @@ func PrepareIsolationWithBase(spec Spec, arm Arm, baseSys, coreText, userPrompt,
 			"--gemini_dir", geminiDir,
 			"--disable-slash-commands",
 			"--model", spec.Model,
-			"--effort", spec.Effort,
+		}
+		if spec.Effort != "" &&
+			!strings.HasSuffix(spec.Model, "-low") &&
+			!strings.HasSuffix(spec.Model, "-medium") &&
+			!strings.HasSuffix(spec.Model, "-high") &&
+			!strings.HasSuffix(spec.Model, "-xhigh") {
+			plan.Args = append(plan.Args, "--effort", spec.Effort)
+		}
+		plan.Args = append(plan.Args,
 			"--output-format", "json",
 			"--print", fullPrompt,
-		}
+		)
 
 	case HarnessLocal:
 		endpoint := strings.TrimSpace(spec.BaseURL)
@@ -504,4 +512,10 @@ func Execute(ctx context.Context, plan *IsolationPlan, timeout time.Duration) (E
 		return res, fmt.Errorf("EXEC_FAILED (%s exit=%d): %w", plan.Binary, exitCode, runErr)
 	}
 	return res, nil
+}
+
+// ExecuteLive is the shared execution entry point for explicitly opted-in evaluators.
+// Callers enforce the --live boundary before invoking this function.
+func ExecuteLive(ctx context.Context, plan *IsolationPlan, timeout time.Duration) (ExecResult, error) {
+	return Execute(ctx, plan, timeout)
 }

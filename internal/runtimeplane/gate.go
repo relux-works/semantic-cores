@@ -55,6 +55,7 @@ type metadataPattern struct {
 }
 
 var evalMetadataPatterns = []metadataPattern{
+	{"writer judge schema", regexp.MustCompile(`(?i)\b(?:lead\.clear|facts_preserved|must_carry_facts)\b`)},
 	{"taxonomy", regexp.MustCompile(`(?i)\btaxonomy(?:\.json)?\b`)},
 	{"contract metadata", regexp.MustCompile(`(?i)\bcontract[_ -]?ids?\b|\bcase[_ -]?ids?\b`)},
 	{"coverage metadata", regexp.MustCompile(`(?i)\bcoverage\s+(?:matrix|report|data)\b|\bcoverage\s*[:=]`)},

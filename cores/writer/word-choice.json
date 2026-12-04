@@ -1,0 +1,119 @@
+{
+  "languages": {
+    "en": {
+      "allowlist_prefixes": [
+        "runtime",
+        "prompt",
+        "benchmark",
+        "cache",
+        "api",
+        "bpe",
+        "cli",
+        "gpu",
+        "token",
+        "deploy",
+        "rollback"
+      ],
+      "lazy_calques": [
+        {
+          "pattern": "synergiz",
+          "domain_exempt": [],
+          "note": "corporate buzzword"
+        },
+        {
+          "pattern": "ideat",
+          "domain_exempt": [],
+          "note": "corporate buzzword"
+        },
+        {
+          "pattern": "delv(?:e|es|ed|ing)",
+          "domain_exempt": [],
+          "note": "AI-slop hollow verb"
+        },
+        {
+          "pattern": "leverag(?:e|es|ed|ing)",
+          "domain_exempt": [
+            "finance",
+            "personal_finance",
+            "economics"
+          ],
+          "note": "corporate buzzword outside finance"
+        }
+      ],
+      "purist_calques": []
+    },
+    "ru": {
+      "allowlist_prefixes": [
+        "рантайм",
+        "промпт",
+        "бенчмарк",
+        "кэш",
+        "дедлайн",
+        "токен",
+        "депло",
+        "релиз",
+        "парс",
+        "логир",
+        "кэшир",
+        "бюджет"
+      ],
+      "lazy_calques": [
+        {
+          "pattern": "имплементиров",
+          "domain_exempt": [
+            "legal"
+          ],
+          "note": "use реализовать/внедрить outside law"
+        },
+        {
+          "pattern": "консистентн",
+          "domain_exempt": [
+            "database",
+            "distributed_systems"
+          ],
+          "note": "use согласованный/единообразный; never flags ordinary noun консистенция"
+        },
+        {
+          "pattern": "заапла",
+          "domain_exempt": [],
+          "note": "chat slang calque"
+        },
+        {
+          "pattern": "зафорс",
+          "domain_exempt": [],
+          "note": "chat slang calque"
+        },
+        {
+          "pattern": "пингану",
+          "domain_exempt": [],
+          "note": "chat slang calque"
+        },
+        {
+          "pattern": "адресовать\\s+проблем",
+          "domain_exempt": [],
+          "note": "corporate calque of address the problem"
+        }
+      ],
+      "purist_calques": [
+        {
+          "pattern": "испытательн\\S*\\s+обвязк",
+          "domain_exempt": [],
+          "note": "stiff purist calque for test harness"
+        },
+        {
+          "pattern": "выход\\S*\\s+отправител",
+          "domain_exempt": [],
+          "note": "stiff purist calque for sender output"
+        },
+        {
+          "pattern": "удобств\\S*\\s+просмотр",
+          "domain_exempt": [
+            "optics",
+            "ux_display"
+          ],
+          "note": "stiff purist calque for scannability"
+        }
+      ]
+    }
+  }
+}
