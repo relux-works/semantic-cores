@@ -1,7 +1,7 @@
 # Semantic Cores — Unified Compiled Specification
 
 - **Project ID:** `proj_rxp3gmqcbt3q5oorwj5syeycnm`
-- **Board Sequence (`board_seq`):** `298`
+- **Board Sequence (`board_seq`):** `301`
 - **Published Nodes:** `15` (`22` support edges)
 
 ## Table of Contents
