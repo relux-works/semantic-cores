@@ -1,5 +1,5 @@
 {
-  "board_seq": 289,
+  "board_seq": 291,
   "edges": [
     {
       "kind": "supports",
@@ -286,10 +286,10 @@
       "entity_id": "ent_llpbjylngr3iply4zbyzc5pxtu",
       "file": "specs/CONF-004.md",
       "key": "CONF-004",
-      "rev_id": "rev_7m2d4vvf4uyctbbcxspcvh5olu",
-      "rev_no": 2,
+      "rev_id": "rev_b2pwsysq37ca7wamd5vsvocliq",
+      "rev_no": 3,
       "state": "accepted",
-      "support_state": "unsupported",
+      "support_state": "supported",
       "title": "CONF-004: Universal Writer Core, Mixins & Reference-Free Four-Stage Evaluation Conformance & Calibration Suite",
       "type": "conformance"
     }
