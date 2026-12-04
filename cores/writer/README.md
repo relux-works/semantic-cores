@@ -38,5 +38,5 @@ go run ./cmd/semcore check --project . --core developer-writer
 
 ## Reports & Status
 
-- **Three-arm pilot report:** [`reports/pilot-3arm-20261204.md`](reports/pilot-3arm-20261204.md) (`40/40` live calibration across Claude Opus 5.5 and Codex `gpt-6-astra`, `81` live isolated articles across `W1..W9` × `3` arms × `3` vendor models, `162` cross-family judgments, `0` `INFRA_ERROR`).
-- **Status:** Draft v1 — three-arm pilot complete; promotion status `BLOCKED` pending the uncontaminated blind human gate and adjudication of the single-ballot Stage 2 gap vs `bare` on `gemini-4-hydrogen-high`. `cores/developer-writer/` remains the active default until promotion criteria pass.
+- **Three-arm pilot & v1.1 report:** [`reports/pilot-3arm-20261204.md`](reports/pilot-3arm-20261204.md) (`40/40` live calibration across Claude Opus 5.5 and Codex `gpt-6-astra`, `81` live isolated v1.0 articles / `162` cross-family judgments with `0` `INFRA_ERROR`, plus targeted `16`-ballot v1.1 delta on `W2, W7, W8, W9` and real RU engineering brief `R1`).
+- **Status:** Draft v1.1 (`3,472 / 3,500` UTF-8 bytes, SHA-256 `340f98d9...`) — targeted v1.1 verification complete; promotion status `BLOCKED` pending the uncontaminated blind human gate. `cores/developer-writer/` remains the active default until promotion criteria pass.
