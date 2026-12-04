@@ -1,6 +1,6 @@
-<!-- axiloom-spec-sync: key=SPEC-006 type=spec state=accepted rev_no=3 rev_id=rev_xrlfwqkejiyukcfpw3ndmp6hle -->
+<!-- axiloom-spec-sync: key=SPEC-006 type=spec state=accepted rev_no=4 rev_id=rev_dlj2igvp2dtuoqdgy3snvyvayy -->
 
-> **Key:** `SPEC-006` · **Type:** `spec` · **State:** `accepted` · **Support:** `supported` · **Revision:** `r3` (`rev_xrlfwqkejiyukcfpw3ndmp6hle`)
+> **Key:** `SPEC-006` · **Type:** `spec` · **State:** `accepted` · **Support:** `supported` · **Revision:** `r4` (`rev_dlj2igvp2dtuoqdgy3snvyvayy`)
 > **Grounded On:** [AXIOM-001](./AXIOM-001.md), [SPEC-001](./SPEC-001.md), [SPEC-005](./SPEC-005.md)
 > **Supports:** [CONF-004](./CONF-004.md)
 
@@ -13,7 +13,7 @@ This specification defines the runtime behavioral plane (`cores/writer/CORE.md` 
 ## 1. Scope, Out-of-Scope Boundaries & Non-Goals
 
 ### 1.1 In Scope
-- **Runtime plane (`cores/writer/CORE.md`):** A universal, genre-driven behavioral core (`<= 4,096` UTF-8 bytes, `11` consecutively numbered plain-language invariants, untagged, zero eval-plane metadata, zero reference articles) targeting brief-grounded writing across domains, initially validated on English (`en`) and Russian (`ru`). v1.3 enforces problem-first "what & why" immersion (banning Wikipedia-stub and meta-outline openers), plain-mechanism-before-names (banning jargon-defined-by-jargon fake glosses), 1-page compression discipline and prose-first anti-bullet-dump structure, causal & scope precision (keeping distinct mechanisms/threats separate and banning vacuous boundary qualifiers), and pre-draft brief-sufficiency pushback (stopping to surface missing problem, opaque mechanisms, length overpacking, or contradictions instead of papering over them).
+- **Runtime plane (`cores/writer/CORE.md`):** A universal, genre-driven behavioral core (`<= 4,096` UTF-8 bytes, `11` consecutively numbered plain-language invariants, untagged, zero eval-plane metadata, zero reference articles) targeting brief-grounded writing across domains, initially validated on English (`en`) and Russian (`ru`). v1.3 enforces pure writing craft: problem-first "what & why" immersion (banning Wikipedia-stub and meta-outline openers), plain-mechanism-before-names (banning jargon-defined-by-jargon fake glosses), 1-page compression discipline and prose-first anti-bullet-dump structure, and causal & scope precision (keeping distinct mechanisms/threats separate and banning vacuous boundary qualifiers).
 - **Composable runtime micro-granules (`cores/writer-mixins/*/CORE.md`):** Five orthogonal overlays (`voice-systems-engineer`, `voice-field-notes`, `evidence-benchmarks`, `lens-agent-harness`, `lens-startup-builder`), each `<= 800` UTF-8 bytes and `4` consecutively numbered positive craft invariants ending in a single 1-clause fidelity boundary (`base core fidelity always holds`).
 - **Four-stage reference-free evaluation plane + Skeptical Peer / Logic-Sanity lens:**
   - **Stage 1 (Judge 1 — Cold Reader & Skeptical Peer):** Cross-family, zero-brief comprehension, logic-sanity, and voice audit split into two strictly stateless calls (`Call 1a` entry-only `{title, lead}` frozen prior to `Call 1b` full cold read) with a deterministic block segmenter, sanitized 1-line `audience` header, and a `[P2]` leak canary.
@@ -27,6 +27,7 @@ This specification defines the runtime behavioral plane (`cores/writer/CORE.md` 
 - **Human Review & Publication Surface:** External editorial review and blog publication repositories are out of scope for `SPEC-006`; this project exports blinded Markdown packets and sealed mappings only.
 
 ### 1.3 Non-Goals
+- Embedding agent workflow or pre-draft intake pushback behavior inside `cores/writer/CORE.md`; the semantic core governs pure writing craft only, while agent behavioral intake gates belong in external agent role profiles.
 - Modifying or deleting archived `cores/developer-writer/`.
 - Using exemplar or gold reference articles in writer prompts or judge rubrics.
 - Claiming statistical proof of universal prose quality from a small pilot sample; pilot gates are directional decision criteria paired with explicit human review.
@@ -39,7 +40,7 @@ This specification defines the runtime behavioral plane (`cores/writer/CORE.md` 
 
 | Rule ID | Status | Normative Requirement |
 |---|---|---|
-| SC-WRIT-001 | decided | `cores/writer/CORE.md` MUST be valid UTF-8, `<= 4,096` bytes (`4 KiB`), free of contract IDs and eval-plane metadata, and parse cleanly via `resolver.CountRuntimeInvariants` as `11` consecutively numbered plain-language invariants (`1..11`), including pre-draft brief-sufficiency pushback when supplied material lacks the core problem, leaves key mechanisms opaque, overpacks the requested length, or contains contradictions. |
+| SC-WRIT-001 | decided | `cores/writer/CORE.md` MUST be valid UTF-8, `<= 4,096` bytes (`4 KiB`), free of contract IDs, eval-plane metadata, and agent intake-workflow rules, and parse cleanly via `resolver.CountRuntimeInvariants` as `11` consecutively numbered plain-language writing-craft invariants (`1..11`). |
 | SC-WRIT-002 | decided | `semcore runtime --project . --core writer` MUST load strictly `cores/writer/CORE.md` (`1` file) and MUST NOT load `EVAL-SPEC.md`, `word-choice.json`, `pilot-suite.json`, `calibration-pairs.json`, or any eval-plane content into runtime prompts. |
 | SC-WRIT-003 | decided | `semcore gate-runtime-plane` MUST accept `--max-bytes` before or after the positional core path, MUST fail closed (`exit 2`, `GATE_ARGS_INVALID`) when more than one positional core path is supplied, and MUST refuse any core exceeding `--max-bytes` with `RUNTIME_BUDGET_EXCEEDED`. |
 | SC-WRIT-004 | decided | Paired arms (`bare`, `developer-writer`, `writer`) MUST execute under identical model, effort, neutral domain-agnostic base writer instruction, and ephemeral `0700` bare-profile isolation outside `$HOME` and `.git`, reusing `SCRATCH_HOME`/`SCRATCH_GIT` and `ScrubEnv` contracts from `SPEC-005`. |

@@ -1,5 +1,5 @@
 {
-  "board_seq": 294,
+  "board_seq": 296,
   "edges": [
     {
       "kind": "supports",
@@ -190,8 +190,8 @@
       "entity_id": "ent_2bhtwjqcu7uulfj35fukahifcu",
       "file": "specs/SPEC-006.md",
       "key": "SPEC-006",
-      "rev_id": "rev_xrlfwqkejiyukcfpw3ndmp6hle",
-      "rev_no": 3,
+      "rev_id": "rev_dlj2igvp2dtuoqdgy3snvyvayy",
+      "rev_no": 4,
       "state": "accepted",
       "support_state": "supported",
       "title": "SPEC-006: Universal Writer Semantic Core (writer), Composable Mixins & Reference-Free Four-Stage Evaluation Contract",
@@ -289,7 +289,7 @@
       "rev_id": "rev_b2pwsysq37ca7wamd5vsvocliq",
       "rev_no": 3,
       "state": "accepted",
-      "support_state": "supported",
+      "support_state": "unsupported",
       "title": "CONF-004: Universal Writer Core, Mixins & Reference-Free Four-Stage Evaluation Conformance & Calibration Suite",
       "type": "conformance"
     }
