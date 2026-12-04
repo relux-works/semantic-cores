@@ -3,7 +3,7 @@
 > Generated directly from published Axiloom `knowledge` nodes (`accepted`, `superseded`, `deprecated`, `retired`). Do not hand-edit; refresh via `axiloom spec sync --commit`.
 
 - **Project:** `Semantic Cores` (`proj_rxp3gmqcbt3q5oorwj5syeycnm`)
-- **Board Sequence (`board_seq`):** `284`
+- **Board Sequence (`board_seq`):** `287`
 - **Published Nodes:** `15` (`22` epistemic edges)
 - **Artifacts:** [SPEC-COMPILED.md](./SPEC-COMPILED.md) · [spec-graph.json](./spec-graph.json) · `./specs/<KEY>.md`
 
