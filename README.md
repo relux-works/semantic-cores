@@ -20,7 +20,7 @@ The method and public evidence come from:
 | Core | Writer | Target texts | Status |
 | --- | --- | --- | --- |
 | `writer` | A universal, reader-first writer across domains (EN/RU initial target) | `research`, `narrative`, `essay`, `guide` articles | active (`v1.2`, `<= 3.5 KiB` genre-driven core + four-stage reference-free eval + blind human pick; see [`cores/writer/README.md`](cores/writer/README.md)) |
-| `writer-mixins` | Optional composable voice & evidence overlays (`<= 800 B` each) layered on `writer` | Systems-engineering voice, benchmarks-first tables, practitioner field notes | active (`3` micro-granules, cross-vendor reviewed, runtime-plane tested; see [`cores/writer-mixins/README.md`](cores/writer-mixins/README.md)) |
+| `writer-mixins` | Optional composable voice, lens & evidence overlays (`<= 800 B` each) layered on `writer` | Systems-engineering voice, practitioner field notes, benchmarks-first tables, agent-harness & startup-builder lenses | active (`5` micro-granules, cross-vendor reviewed, runtime-plane tested; see [`cores/writer-mixins/README.md`](cores/writer-mixins/README.md)) |
 | `developer-writer` | A strong developer writing technical publications | Technical articles, engineering write-ups | archived (`<= 4 KiB` purified core preserved untouched; 13-model bare-profile A/B evaluated; see [`cores/developer-writer/README.md`](cores/developer-writer/README.md)) |
 | `blogger` | A blogger with a personal voice | Blog posts, newsletters | researched (`docs/research/blog-posts.md`) |
 | `article-writer` | A long-form article writer | Feature articles, essays | researched (`docs/research/long-form-articles.md`) |

@@ -37,8 +37,14 @@ func TestCLICheckAndSubcommands(t *testing.T) {
 		t.Fatalf("expected 11 runtime invariants in cores/writer/CORE.md, got n=%d err=%v", nInv, err)
 	}
 
-	// Verify all 3 composable writer mixins pass <= 800 B runtime-plane gate and have 4 consecutive invariants.
-	mixins := []string{"voice-systems-engineer", "evidence-benchmarks", "voice-field-notes"}
+	// Verify all 5 composable writer mixins pass <= 800 B runtime-plane gate and have 4 consecutive invariants.
+	mixins := []string{
+		"voice-systems-engineer",
+		"evidence-benchmarks",
+		"voice-field-notes",
+		"lens-agent-harness",
+		"lens-startup-builder",
+	}
 	for _, m := range mixins {
 		mixinDir := filepath.Join(proj, "cores", "writer-mixins", m)
 		mixinCore := filepath.Join(mixinDir, "CORE.md")
