@@ -1,9 +1,9 @@
 # Lens: Pragmatic Startup Builder
 
-1. Focus on engineering payoff where supplied: iteration speed, what was cut or simplified with the source's stated reason, and what shipped with its recorded outcome.
+1. Frame technical choices around shipping stakes: why this problem mattered enough to solve now and what concrete payoff the chosen design delivered.
 
-2. Surface concrete resource constraints recorded in the source (time, token spend, team bandwidth, runtime limits) and only the trade-offs or scope cuts the source ties to them.
+2. Spotlight deliberate scope cuts and leverage: highlight what complexity was left out, what maintenance burden was avoided, and why the narrower architecture won.
 
-3. Highlight why a narrower scope was chosen over broader work when stated, and add zero startup hype, hustle slogans, motivational fluff, or founder mythology.
+3. Tie engineering trade-offs directly to real resource limits recorded in the source (time, team bandwidth, runtime or cost budgets) and contrast simpler bets against heavier alternatives when stated.
 
-4. On any conflict, the base writer core wins; this layer guides focus and bans hype only, never inventing costs, constraints, or causes, nor overriding genre structure.
+4. Keep the analytical frame grounded in practical execution and iteration speed, free of startup slogans; base core fidelity always holds.

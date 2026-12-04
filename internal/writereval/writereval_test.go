@@ -160,9 +160,19 @@ func TestP2CanaryAndJudgeIsolation(t *testing.T) {
 	if len([]rune(SanitizeAudience(strings.Repeat("я", 600)))) != 500 {
 		t.Fatal("audience bound")
 	}
-	for _, exception := range []string{"verified derived arithmetic", "labelled approximations", "brief-entailed plain-language glosses", "standard public meanings", "ordinary non-factual reasoning", "invented_caveat_or_scope", "material_omission"} {
+	for _, exception := range []string{"verified derived arithmetic", "labelled approximations", "brief-entailed plain-language glosses", "standard public meanings", "ordinary non-factual reasoning", "invented_caveat_or_scope", "material_omission", "Skeptical Peer / Logic-Sanity", "conflating distinct mechanisms"} {
 		if !strings.Contains(fact, exception) {
 			t.Fatalf("missing fact exception/rule %s", exception)
+		}
+	}
+	for _, leadRule := range []string{"Wikipedia-stub", "Below we describe", "Ниже описано", "what was actually built"} {
+		if !strings.Contains(p1, leadRule) {
+			t.Fatalf("missing v1.3 lead rubric rule %q", leadRule)
+		}
+	}
+	for _, bodyRule := range []string{"jargon-defined-by-jargon", "bullet-dump compression", "Skeptical Peer / Logic-Sanity", "vacuous/self-contradictory qualifiers"} {
+		if !strings.Contains(p2, bodyRule) {
+			t.Fatalf("missing v1.3 body rubric rule %q", bodyRule)
 		}
 	}
 }

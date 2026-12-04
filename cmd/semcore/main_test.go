@@ -24,12 +24,12 @@ func TestCLICheckAndSubcommands(t *testing.T) {
 		t.Fatalf("semcore discover exited %d", code)
 	}
 
-	// Verify writer CORE.md passes <= 3500 B gate in both flag orders and parses as 11 invariants.
+	// Verify writer CORE.md passes <= 4096 B gate in both flag orders and parses as 11 invariants.
 	writerCore := filepath.Join(proj, "cores", "writer", "CORE.md")
-	if code := run([]string{"gate-runtime-plane", "--max-bytes", "3500", writerCore}); code != 0 {
+	if code := run([]string{"gate-runtime-plane", "--max-bytes", "4096", writerCore}); code != 0 {
 		t.Fatalf("gate-runtime-plane flag-first failed for writer: %d", code)
 	}
-	if code := run([]string{"gate-runtime-plane", writerCore, "--max-bytes", "3500"}); code != 0 {
+	if code := run([]string{"gate-runtime-plane", writerCore, "--max-bytes", "4096"}); code != 0 {
 		t.Fatalf("gate-runtime-plane trailing-flag failed for writer: %d", code)
 	}
 	nInv, err := resolver.CountRuntimeInvariants(filepath.Join(proj, "cores", "writer"))
@@ -69,14 +69,14 @@ func TestCLICheckAndSubcommands(t *testing.T) {
 		t.Fatalf("expected oversized mixin to fail --max-bytes 800")
 	}
 
-	// Negative controls: oversized 3600 B core fails --max-bytes 3500 in BOTH flag orders; extra positional rejected.
+	// Negative controls: oversized 4200 B core fails --max-bytes 4096 in BOTH flag orders; extra positional rejected.
 	overCore := filepath.Join(tmp, "OVER.md")
-	_ = os.WriteFile(overCore, []byte("# Over\n\n1. "+strings.Repeat("a", 3600)+"\n"), 0o600)
-	if code := run([]string{"gate-runtime-plane", "--max-bytes", "3500", overCore}); code == 0 {
-		t.Fatalf("expected oversized core to fail flag-first --max-bytes 3500")
+	_ = os.WriteFile(overCore, []byte("# Over\n\n1. "+strings.Repeat("a", 4200)+"\n"), 0o600)
+	if code := run([]string{"gate-runtime-plane", "--max-bytes", "4096", overCore}); code == 0 {
+		t.Fatalf("expected oversized core to fail flag-first --max-bytes 4096")
 	}
-	if code := run([]string{"gate-runtime-plane", overCore, "--max-bytes", "3500"}); code == 0 {
-		t.Fatalf("expected oversized core to fail trailing --max-bytes 3500")
+	if code := run([]string{"gate-runtime-plane", overCore, "--max-bytes", "4096"}); code == 0 {
+		t.Fatalf("expected oversized core to fail trailing --max-bytes 4096")
 	}
 	if code := run([]string{"gate-runtime-plane", writerCore, overCore}); code != 2 {
 		t.Fatalf("expected exit 2 on extra positional core path, got %d", code)

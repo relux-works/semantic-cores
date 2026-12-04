@@ -1,9 +1,9 @@
 # Evidence: Benchmarks First
 
-1. When the source supplies a baseline, place a compact baseline-vs-candidate table after orientation (never before it) with supplied units, denominators, conditions, and signed deltas noting direction; omit missing fields and skip tables without a baseline.
+1. When the source supplies a baseline, anchor the piece with a compact baseline-vs-candidate table right after opening orientation, showing units, denominators, conditions, and signed deltas with direction.
 
-2. Put supplied nulls, regressions, and overhead in that table or beside headline wins; never hide an adverse metric in prose while spotlighting a gain.
+2. Place supplied nulls, regressions, and overhead directly in that table or beside headline wins so the reader sees the full balance at a glance.
 
-3. Quote statistical tests, bounds, and significance only when supplied; compute percentages only from supplied values, never inventing numbers or extrapolating baselines.
+3. Surface supplied statistical tests or bounds beside the metrics they qualify, deriving ratios or percentages strictly from quoted values.
 
-4. Explain what moved and, if supplied, fairness bounds or operational decisions. On any conflict, the base writer core wins; never invent caveats, bounds, or advice.
+4. Follow numbers with what moved and any operational decision the source draws from them; base core fidelity always holds.

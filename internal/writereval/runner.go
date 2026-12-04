@@ -312,11 +312,7 @@ func Run(ctx context.Context, suite PilotSuite, options Options) (*Manifest, err
 		cores[arm] = ""
 		if arm != "bare" {
 			path := filepath.Join(o.Project, "cores", arm, "CORE.md")
-			budget := 4096
-			if arm == "writer" {
-				budget = 3500
-			}
-			v, _, e := runtimeplane.GateCore(path, budget)
+			v, _, e := runtimeplane.GateCore(path, runtimeplane.DefaultCoreMaxBytes)
 			if e != nil {
 				return nil, e
 			}

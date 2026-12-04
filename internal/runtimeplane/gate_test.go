@@ -91,7 +91,7 @@ func TestWriterJudgeSchemaLeaks(t *testing.T) {
 			if err := os.WriteFile(path, []byte("1. Require "+token+".\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			v, _, err := GateCore(path, 3500)
+			v, _, err := GateCore(path, DefaultCoreMaxBytes)
 			if err != nil || len(v) != 1 || v[0].Code != "EVAL_METADATA_LEAK" {
 				t.Fatalf("err=%v violations=%v", err, v)
 			}

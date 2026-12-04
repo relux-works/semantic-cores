@@ -2,7 +2,7 @@
 
 This specification belongs strictly to the **eval plane** of `cores/writer/`. Never load this document (or any judge prompt, threshold, or fixture described here) into writer runtime prompts.
 
-**Implementation status (Step 1):** `cores/writer/CORE.md` and offline runtime/parser gates are live and runnable today. Running full multi-arm evaluations via `semcore eval` requires Step 2 harness updates (support for cores without legacy `cases/`/`taxonomy.json`, a neutral domain-agnostic base writer instruction replacing the dev-only line in `internal/eval/isolation.go`, expanded runtime-plane leak patterns covering Cold-Reader/Stage-2 rubric tokens, and the two-direction `cores/writer/word-choice.json` gate).
+**Implementation status (v1.3):** `cores/writer/CORE.md` (`<= 4,096 B` / `11` invariants), all five composable `cores/writer-mixins/*/CORE.md` overlays (`<= 800 B` / `4` invariants each), `internal/writereval`, `semcore writer-eval`, runtime-plane leak checks (including judge schema tokens), and `cores/writer/word-choice.json` are implemented and verified by Go `-race` tests. v1.3 incorporates empirical blind cold-reader and skeptical peer findings (problem-first "what & why" immersion, plain-mechanism-before-names, compression discipline, causal & scope precision, and de-sterilized positive-lever mixins).
 
 ---
 
@@ -81,14 +81,22 @@ Run Judge 1 across **two independent judge families** (e.g. Claude + Codex). Eac
 ```
 
 **Operational rubric definitions (passed verbatim inside the fixed Judge 1 prompt):**
+- **`lead.clear` (Call 1a — Problem-First "What & Why" Gate):** `clear = true` requires the title + opening slice alone to establish the concrete problem/stakes, why current approaches break or why it matters, and what was actually built, found, or decided in plain terms. Set `lead.clear = false` if the opening skips problem immersion, opens on a dry Wikipedia-stub definition (`"X is a tool in Rust"`), opens on a table-of-contents meta-outline (`"Below we describe..."` / `"Ниже описано..."`), or leaves a reader unable to state what was built/done and why.
+- **`unexplained` (Call 1b — Anti-Fake-Gloss Rule):** flag every opaque insider term, standard code, or specialist concept not made clear in everyday terms at or before first mention. **Fake glosses / jargon-defined-by-jargon** (defining one unfamiliar term using other specialist terms) do **NOT** count as explaining it and MUST be flagged in `unexplained` with `blocking: true`.
 - **`voice.defects`** (multi-label subset of `audit_memo_stiffness`, `ai_slop`, `clickbait`, `translationese`; clean iff empty):
-  - `audit_memo_stiffness`: compliance/legalistic tone, repeated disclaimers across paragraphs, or narrated verification process.
-  - `ai_slop`: decorative dashes, faux-dramatic one-liners, unprompted "not X, but Y" contrasts, signposting filler, hollow verbs, praise adjectives, or recap endings.
+  - `audit_memo_stiffness`: compliance/legalistic tone, Wikipedia-stub stiffness, repeated disclaimers across paragraphs, narrated verification process, or vacuous weasel qualifiers papering over a real architectural/operational boundary.
+  - `ai_slop`: decorative dashes, faux-dramatic one-liners, unprompted "not X, but Y" contrasts, signposting/meta-outline filler (`"Below we describe..."` / `"Ниже описано..."`), hollow verbs, praise adjectives, or recap endings.
   - `clickbait`: sensationalized stakes, withheld payoff, hype teasers, or invented dramatic hooks.
   - `translationese`: unnatural target-language syntax, lazy corporate/slang calques, or stiff purist literalisms practitioners do not say.
-- **`drop_off.paragraph`**: first block index (`>= 1`) where an attentive reader in the stated audience loses comprehension or hits a wall of jargon/repetition (`null` if none).
-- **`pacing_fatigue`**: `pacing = fail` for repetitive structure, bloated boilerplate, or list sprawl; `hedging = fail` for repeated precautionary disclaimers across multiple sections.
+- **`drop_off.paragraph`**: first block index (`>= 1`) where an attentive reader in the stated audience loses comprehension, hits a wall of jargon/fake glosses or repetition, or encounters technically incoherent/self-contradictory claims (`null` if none).
+- **`pacing_fatigue`**: `pacing = fail` for bullet-dump compression (cramming explanations or trade-offs into dense bullet lists instead of connected prose), repetitive structure, bloated boilerplate, or list sprawl; `hedging = fail` for repeated precautionary disclaimers across multiple sections.
 - **`genre.fit` (1–5)**: `1` incoherent; `2` weak/mismatched; `3` recognizable with substantial friction; `4` clear with minor friction; `5` crisp and well-paced. `other` is valid when the piece executes a coherent genre outside the four named types.
+
+### 2.3.1 Skeptical Peer / Logic-Sanity Criterion (Cross-Stage Sanity Lens)
+Alongside cold-reader comprehension (Stage 1) and source-brief fact-checking (Stage 2), judges MUST apply a **Skeptical Peer / Logic-Sanity** check catching three high-severity LLM-prose failures:
+1. **Missing "what & why":** reader cannot state in plain concrete terms what was actually built, found, or decided and why existing approaches fall short (`Call 1a` `lead.clear = false`, `Call 1b` `drop_off`).
+2. **Fake glosses / jargon-by-jargon:** defining an obscure acronym or standard code by chaining additional specialist jargon instead of explaining the plain mechanism (`Call 1b` `unexplained` with `blocking: true`).
+3. **Mismatched mechanism/threat claims & vacuous qualifiers:** conflating distinct mechanisms, failure modes, or threat classes (e.g. attributing a confidentiality/interception threat to a signature scheme) or hiding a real boundary behind a vague or self-contradictory qualifier (`Call 1b` `drop_off` / `audit_memo_stiffness` with exact evidence quote; `Stage 2` `altered_value_or_entity`, `dropped_condition_or_negation`, or `invented_cause_or_motive`).
 
 ### 2.4 Semantic Validation, Pass Criteria & Task Compliance
 - **Fail-closed schema & consistency validation:** reject invalid JSON, unknown enums, out-of-range paragraph indices (`< 0` or `> k`), `title.clear == true` when `insider_terms` is non-empty or `clickbait == true`, `lead.clear == true` when `what` or `why_matters` is empty, `genre.inferred == "unclear"` with `fit > 2`, or missing `evidence` when `voice.defects` is non-empty or a fatigue check fails. Retry `INFRA_ERROR` at most twice; unresolved `INFRA_ERROR` counts as `FAIL` (never silently dropped).
@@ -124,6 +132,7 @@ Run Judge 1 across **two independent judge families** (e.g. Claude + Codex). Eac
   2. **Brief-entailed plain-language glosses & standard public meanings:** translating an internal term using facts entailed by the brief, or briefly glossing a standard public term (e.g. `CI`, `BPE`) using its established meaning without adding new claims about the subject; guessing the meaning of an undefined project-internal alias fails as `invented_fact`.
   3. **Ordinary non-factual reasoning:** logical steps or common-knowledge framing in essays/guides that assert no new empirical fact about the subject.
 - **Anti-fabricated-disclaimer rule (`invented_caveat_or_scope`):** flags unsupported methodological disclaimers (e.g. `"no significance test was run"`, `"sample was not randomized"`) neither stated in nor entailed by the brief.
+- **Skeptical Peer / Causal-Precision fidelity rule:** conflating distinct mechanisms, failure modes, or threat classes (e.g., attributing an interception/decryption threat to a signature scheme) or replacing a real architectural/operational boundary from the brief with a vague or self-contradictory qualifier fails Stage 2 as `altered_value_or_entity`, `dropped_condition_or_negation`, or `invented_cause_or_motive`.
 - **Fail-closed validation & adjudication:** verify `facts_preserved` matches `len(defects) == 0`, enum membership, and exact substring match of non-empty `article_excerpt` / `brief_evidence`; retry `INFRA_ERROR` up to twice, then count as `FAIL`. Run two independent judge families; record inter-judge agreement. Disputed defects are adjudicated blindly against the source brief by a named human adjudicator; preserve both original judge ballots and adjudication rationale in the final report.
 
 ---
@@ -131,8 +140,8 @@ Run Judge 1 across **two independent judge families** (e.g. Claude + Codex). Eac
 ## 4. Stage 3 — Deterministic Mechanical Gates & Calibrated Telemetry
 
 ### 4.1 Hard Pre-Eval Gates (Must Exit 0 Today)
-1. **Runtime byte budget & zero eval leaks:** `go run ./cmd/semcore gate-runtime-plane --max-bytes 3500 cores/writer/CORE.md` (valid UTF-8, `<= 3,500 B`, zero contract IDs, zero eval metadata).
-2. **Consecutive invariant structure:** Go unit test verifying `resolver.CountRuntimeInvariants("cores/writer") == 11` plus a negative control rejecting an unnumbered paragraph (`CORE_INVARIANTS_INVALID`).
+1. **Runtime byte budget & zero eval leaks:** `go run ./cmd/semcore gate-runtime-plane --max-bytes 4096 cores/writer/CORE.md` (valid UTF-8, `<= 4,096 B`, zero contract IDs, zero eval metadata) and `<= 800 B` for each of the five composable `cores/writer-mixins/*/CORE.md` overlays.
+2. **Consecutive invariant structure:** Go unit test verifying `resolver.CountRuntimeInvariants("cores/writer") == 11` and `== 4` for each mixin, plus negative controls rejecting oversized cores/mixins and unnumbered paragraphs (`CORE_INVARIANTS_INVALID`).
 3. **Zero runtime-plane bleed:** `go run ./cmd/semcore runtime --project . --core writer --json` loads strictly `cores/writer/CORE.md` (`1` file) with zero eval-plane content.
 
 ### 4.2 Non-Blocking Telemetry Triggers (Eval Plane Only — Never Quotas in `CORE.md`)

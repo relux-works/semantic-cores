@@ -1,6 +1,6 @@
 # `writer` Semantic Core
 
-Universal, genre-driven behavioral core for clear, reader-first articles across domains (targeted and evaluated first on English and Russian; `cores/writer/CORE.md`, `<= 3,500` UTF-8 bytes, plain-language numbered invariants with no contract IDs or exemplar articles).
+Universal, genre-driven behavioral core for clear, reader-first articles across domains (targeted and evaluated first on English and Russian; `cores/writer/CORE.md`, `<= 4,096` UTF-8 bytes, plain-language numbered invariants with no contract IDs or exemplar articles).
 
 ## Motivation & Relation to `docs/method.md`
 
@@ -18,14 +18,14 @@ The redesign targets five failure modes observed in human review of earlier draf
 
 `cores/writer/` is designed and evaluated for **brief-grounded writing** (where source facts, context, and optional continuity notes come from a supplied brief).
 
-- **Runtime plane:** [`CORE.md`](CORE.md) — `11` consecutively numbered plain-language invariants (`<= 3,500` UTF-8 bytes), free of contract IDs, taxonomy keys, exemplar articles, or word/metric-counting quotas.
+- **Runtime plane:** [`CORE.md`](CORE.md) — `11` consecutively numbered plain-language invariants (`<= 4,096` UTF-8 bytes), free of contract IDs, taxonomy keys, exemplar articles, or word/metric-counting quotas.
 - **Eval plane (never loaded into writer runtime prompts):** [`EVAL-SPEC.md`](EVAL-SPEC.md) — reference-free four-stage evaluation specification (cross-family blind Cold Reader with zero brief, cross-family Fact Checker with source brief, deterministic gates and calibrated telemetry, and an uncontaminated blind human gate comparing bare baseline, incumbent `developer-writer`, and candidate `writer`).
 
 ## Offline Verification
 
 ```bash
-# Runtime-plane size (<= 3,500 B) and zero eval-metadata leak gate
-go run ./cmd/semcore gate-runtime-plane --max-bytes 3500 cores/writer/CORE.md
+# Runtime-plane size (<= 4,096 B) and zero eval-metadata leak gate
+go run ./cmd/semcore gate-runtime-plane --max-bytes 4096 cores/writer/CORE.md
 
 # Confirm runtime loader reads strictly cores/writer/CORE.md (zero eval bleed)
 go run ./cmd/semcore runtime --project . --core writer --json
@@ -40,4 +40,4 @@ go run ./cmd/semcore check --project . --core developer-writer
 
 - **Three-arm pilot & v1.1 report:** [`reports/pilot-3arm-20261204.md`](reports/pilot-3arm-20261204.md) (`40/40` live calibration across Claude Opus 5.5 and Codex `gpt-6-astra`, `81` live isolated v1.0 articles / `162` cross-family judgments with `0` `INFRA_ERROR`, plus targeted `16`-ballot v1.1 delta on `W2, W7, W8, W9` and real RU engineering brief `R1`).
 - **Composable voice, lens & evidence micro-granules:** [`../writer-mixins/README.md`](../writer-mixins/README.md) (`voice-systems-engineer`, `voice-field-notes`, `evidence-benchmarks`, `lens-agent-harness`, `lens-startup-builder`, each `<= 800 B` UTF-8).
-- **Status:** Promoted **v1.2** (`3,483 / 3,500` UTF-8 bytes, SHA-256 `a63b18ea...`). Passed live blind human preference on the real Russian engineering brief (`R1`, v1.1 blind pick), with Rule 3 refined in v1.2 for descriptive subheadings on longer pieces (`> ~300` words) plus five optional composable micro-granules (the v1.2 subheading refinement and micro-granules have passed cross-vendor adversarial review and deterministic runtime-plane tests, and have not yet been separately benchmarked in automated A/B runs). `cores/developer-writer/` remains preserved untouched as archive.
+- **Status:** Promoted **v1.3** (`3,995 / 4,096` UTF-8 bytes, SHA-256 `ca99eb36...`). Builds on the v1.1 blind human preference win (`R1`) and v1.2 subheading refinement with four empirical fixes from blind external cold-reader and skeptical peer review: (1) problem-first "what & why" immersion banning Wikipedia-stub and meta-outline openers, (2) plain mechanism before optional identifiers banning jargon-defined-by-jargon fake glosses, (3) 1-page compression discipline and bullet-dump ban, and (4) causal & scope precision keeping distinct mechanisms/threats separate and banning vacuous boundary qualifiers, paired with de-sterilized v1.1 positive-lever mixins (v1.3 and v1.1 mixins pass deterministic runtime-plane and `-race` rubric tests and await their next live blind evaluation). `cores/developer-writer/` remains preserved untouched as archive.
